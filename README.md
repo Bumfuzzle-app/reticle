@@ -37,7 +37,7 @@
 | 所有文件访问 | 读写 `/sdcard/Reticle`（截图、下载、日志）。 |
 | 通知权限（Android 13+） | 常驻状态通知。 |
 
-30 秒自查：装好后按 `docs/换机自测清单.md` 走一遍。完整用法见 `docs/使用手册.md`（应用内「说明」页与它同源）。
+30 秒自查：装好后按 `docs/换机自测清单.md` 走一遍。完整用法见应用内「高级 → 关于 Reticle → 使用手册」。
 
 ## 安装（怎么装）
 
@@ -80,9 +80,9 @@
 
 **不用编译也能用**（见文首「直接下载」）；下面这一节只给想自己出包的人。**PC 构建路线本机没有实测过**——请当作「原理上可行」，不是「照抄必成」。
 
-- 源码：`src/`（Java，29 个文件）；资源：`res/`；清单：`AndroidManifest.xml`。
-- **`src/ManualDoc.java` 是《使用手册》的产物**（由 `docs/使用手册.md` 机械转换而来）：要改说明文字请改 md 再重新生成，**别手改这个文件**。
-- 构建脚本见 `build/`（`build2.sh` 出包、`装工具.sh` 装机）：**默认路径指向本机运行目录，要指到你自己的**——① 出包/装机脚本开场先自检、缺件逐条点名（连「从哪拿」一起给）；② 应用内 `build` 工具 `action=check` 一条命令看「就绪／缺哪几个／从哪拿」；③ 路径还能写进 `build.conf`（示例见 `build/build.conf.example`）或用环境变量。**从零到出包的命令级步骤、要自备什么、每样东西从哪拿／放哪／怎么验，都在 [`BUILD.md`](BUILD.md) 与 [`docs/构建环境清单.md`](docs/构建环境清单.md)**。设备侧依赖 `aapt2`、ECJ、d8、apksigner、`android.jar`（API 35）等（用 `/system/bin/app_process` 跑预转 dex），另需第三方 jar（见下）。
+- 源码：`src/`（Java，62 个文件）；资源：`res/`；清单：`AndroidManifest.xml`。
+- **应用内文档正文写在 `src/Docs.java`**（开源许可／关于作者／使用手册三页），改说明文字直接改它。
+- 构建脚本见 `build/`（`build2.sh` 出包、`装工具.sh` 装机）：**默认路径指向本机运行目录，要指到你自己的**——① 出包/装机脚本开场先自检、缺件逐条点名（连「从哪拿」一起给）；② 应用内 `gradle` 工具 `action=check` 一条命令看「就绪／缺哪几个／从哪拿」；③ 路径还能写进 `build.conf`（示例见 `build/build.conf.example`）或用环境变量。**从零到出包的命令级步骤、要自备什么、每样东西从哪拿／放哪／怎么验，都在 [`BUILD.md`](BUILD.md) 与 [`docs/构建环境清单.md`](docs/构建环境清单.md)**。设备侧依赖 `aapt2`、ECJ、d8、apksigner、`android.jar`（API 35）等（用 `/system/bin/app_process` 跑预转 dex），另需第三方 jar（见下）。
 - **本仓库不含二进制依赖**：
   - `Liquid Glass for Android`（QWEA0/Liquid-Glass-Android，v2.0.11，MIT）：请自行获取 `liquidglass-2.0.11.jar` 放入 `物料/classes/`；
   - `Google ML Kit`（text-recognition 中文 bundled 模型）：受 ML Kit 条款约束，不能再分发，请自行添加依赖；
@@ -92,11 +92,11 @@
 ## 目录
 
 ```
-src/            29 个 Java 源文件（含 ManualDoc.java＝手册产物）
+src/            62 个 Java 源文件（应用内文档正文在 Docs.java）
 res/            资源（strings/themes/图标/无障碍配置）
 AndroidManifest.xml
 BUILD.md        陌生人构建指引（自备什么／敲什么命令／卡在哪）
-docs/           使用手册、支持范围、换机自测清单、许可查证、构建环境清单
+docs/           支持范围、换机自测清单、许可查证、构建环境清单
 build/          出包与装机脚本（路径可配）＋构建配置示例 build.conf.example
 LICENSE         Apache-2.0 全文
 NOTICE          第三方组件与许可
