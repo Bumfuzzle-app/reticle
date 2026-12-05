@@ -1,4 +1,5 @@
 package app.reticle;
+import app.reticle.Ui.GlassCard;
 
 import android.content.ComponentName;
 import android.content.Context;
@@ -79,16 +80,16 @@ public class OnboardActivity extends AppCompatActivity {
 
     /** 28 号单 · 一键停机/重测用：把「做过引导」的标记清掉 */
     public static void resetDone(Context c) {
-        try { c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(K_DONE, false).apply(); } catch (Throwable t) { }
+        try { c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(K_DONE, false).commit(); } catch (Throwable t) { }
     }
 
     public static void markDone(Context c) {
-        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(K_DONE, true).apply();
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(K_DONE, true).commit();
     }
 
     /** 供配置页「重跑一遍引导」用 */
     public static void open(Context c) {
-        try { c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(K_DONE, false).apply(); } catch (Throwable t) { }
+        try { c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(K_DONE, false).commit(); } catch (Throwable t) { }
         try {
             Intent i = new Intent(c, OnboardActivity.class);
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
@@ -175,12 +176,20 @@ public class OnboardActivity extends AppCompatActivity {
     void buildRoot() {
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(col(android.R.attr.colorBackground, 0xFF101418));
+        Ui.paint(root);
 
         LinearLayout head = new LinearLayout(this);
         head.setOrientation(LinearLayout.VERTICAL);
         head.setPadding(dp(20), dp(24), dp(20), dp(10));
         TextView t = txt(Words.OB_TITLE_C, 30, col(com.google.android.material.R.attr.colorOnSurface, 0xFFECF0F6));
+        // 11-23 用户定的：R 留烫金，eticle 跟正文一个色，跟开屏那个字标一致
+        try {
+            android.text.SpannableString ss = new android.text.SpannableString(Words.OB_TITLE_C);
+            ss.setSpan(new android.text.style.ForegroundColorSpan(
+                            col(com.google.android.material.R.attr.colorPrimary, 0xFFB97413)),
+                    0, 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            t.setText(ss);
+        } catch (Throwable e) { }
         t.setTypeface(null, Typeface.BOLD);
         head.addView(t);
         TextView s = txt(Words.OB_SUB, 13, colVariant());
@@ -194,6 +203,7 @@ public class OnboardActivity extends AppCompatActivity {
         root.addView(stepsRow);
 
         body = new ScrollView(this);
+        Ui.fade(body, 72);
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, 0, 1f);
         root.addView(body, blp);
         cardBox = new LinearLayout(this);
@@ -205,8 +215,10 @@ public class OnboardActivity extends AppCompatActivity {
         bottomBar.setOrientation(LinearLayout.VERTICAL);
         bottomBar.setPadding(dp(18), dp(6), dp(18), dp(18));
         mainBtn = new MaterialButton(this);
+        Ui.pill(mainBtn, true);
         mainBtn.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
         skipBtn = new MaterialButton(this, null, com.google.android.material.R.attr.borderlessButtonStyle);
+        Ui.pill(skipBtn, false);
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-1, -2);
         slp.topMargin = dp(2);
         skipBtn.setLayoutParams(slp);
@@ -560,7 +572,7 @@ public class OnboardActivity extends AppCompatActivity {
 
     /** 一行「图标 ＋ 一句话」的卡片（显式 LayoutParams：行容器不许裸着当弹簧） */
     View bulletRow(int iconRes, String s) {
-        MaterialCardView c = card();
+        GlassCard c = card();
         LinearLayout in = new LinearLayout(this);
         in.setOrientation(LinearLayout.HORIZONTAL);
         in.setGravity(Gravity.CENTER_VERTICAL);
@@ -582,7 +594,7 @@ public class OnboardActivity extends AppCompatActivity {
     }
 
     View minRow(int n, String s) {
-        MaterialCardView c = card();
+        GlassCard c = card();
         LinearLayout in = new LinearLayout(this);
         in.setOrientation(LinearLayout.HORIZONTAL);
         in.setPadding(dp(12), dp(10), dp(12), dp(10));
@@ -620,13 +632,8 @@ public class OnboardActivity extends AppCompatActivity {
         return t;
     }
 
-    MaterialCardView card() {
-        MaterialCardView c = new MaterialCardView(this);
-        c.setRadius(dp(18));
-        c.setCardElevation(0f);
-        c.setStrokeWidth(dp(1));
-        c.setStrokeColor(col(com.google.android.material.R.attr.colorOutline, 0x339AA0A6));
-        c.setCardBackgroundColor(col(com.google.android.material.R.attr.colorSurface, 0xFF1B1F24));
+    GlassCard card() {
+        GlassCard c = new GlassCard(this);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.bottomMargin = dp(8);
         c.setLayoutParams(lp);
@@ -634,7 +641,7 @@ public class OnboardActivity extends AppCompatActivity {
     }
 
     View resultRow(int iconRes, String name, int state, String fix) {
-        MaterialCardView c = card();
+        GlassCard c = card();
         LinearLayout in = new LinearLayout(this);
         in.setOrientation(LinearLayout.VERTICAL);
         in.setPadding(dp(14), dp(12), dp(14), dp(12));
@@ -673,6 +680,7 @@ public class OnboardActivity extends AppCompatActivity {
 
     MaterialButton btnFill(String s, final Runnable r) {
         MaterialButton b = new MaterialButton(this);
+        Ui.pill(b, true);
         b.setText(s);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.topMargin = dp(4);
@@ -683,6 +691,7 @@ public class OnboardActivity extends AppCompatActivity {
 
     MaterialButton btnLine(String s, final Runnable r) {
         MaterialButton b = new MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        Ui.pill(b, false);
         b.setText(s);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.topMargin = dp(6);

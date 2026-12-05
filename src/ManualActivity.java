@@ -1,8 +1,16 @@
 package app.reticle;
+import app.reticle.Ui.GlassCard;
 
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.ColorStateList;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.BitmapShader;
+import android.graphics.Canvas;
+import android.graphics.Matrix;
+import android.graphics.Paint;
+import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
@@ -17,6 +25,7 @@ import android.view.animation.DecelerateInterpolator;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.Toast;
 import android.widget.TextView;
 
 import androidx.appcompat.app.AppCompatActivity;
@@ -28,37 +37,34 @@ import androidx.core.view.WindowInsetsCompat;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.card.MaterialCardView;
 
+import java.io.InputStream;
 import java.util.ArrayList;
 
 /**
- * 47 号单（2026-10-12）· 详细说明页（两级：目录 → 章内容）
+ * 47 号单（2026-10-12）· 单页文档页（12-05 起只剩这一种）
  *
- * 入口：主界面大标题右边的圆形「?」；配置页「使用前须知」也进这里（直接进第 1 章）。
- * 内容全在 Manual.java（唯一数据源，原文＝ManualDoc.java）——本类只管「怎么画」：
- * 一套目录渲染 ＋ 一套 markdown 块渲染（小节标题／段落／列表／表格／提示块 ＋ 行内粗体与代码）。
- * 47 号单新增：目录 ↔ 章节 的双向转场动画（淡入＋轻微横推，220ms）。
- * 命令行直达（验收／回归）：am start -n app.reticle/.ManualActivity --ei ch 2   （ch=-1 或省略＝目录）
+ * 12-05：旧「详细说明」十章的目录／章节两级全删了——那套内容早就对不上应用，入口也撤了。
+ * 现在只画 Docs 里的三页：开源许可／关于作者／使用手册，正文由 renderMd 那套 markdown 块渲染。
+ * 命令行直达（验收／回归）：am start -n app.reticle/.ManualActivity --es doc lic|author|manual
  */
 public class ManualActivity extends AppCompatActivity {
 
-    public static final String EXTRA_CH = "ch";     // -1＝目录；0 起＝第几章
-    static final String K_CH = "chapter";
+    /** 12-04：单页文档（Docs.LIC／AUTHOR／MANUAL），不切章，复用同一套 markdown 渲染 */
+    public static final String EXTRA_DOC = "doc";
+    static final String K_DOC = "docKind";
 
-    LinearLayout root, col, head;
+    LinearLayout root, col, head, pin;   // pin＝固定区（12-05）：作者页立绘卡钉在这，不进滚动
     ScrollView body;
     TextView tvTitle, tvSub;
     MaterialButton backBtn;
-    int chapter = -1;
+    String docKind = "";        // 非空＝单页文档模式
 
-    /** 打开目录 */
-    public static void open(Context c) { openChapter(c, -1); }
-
-    /** 打开指定章（-1＝目录） */
-    public static void openChapter(Context c, int ch) {
+    /** 12-04：打开单页文档（关于 Reticle 那三页），布局与手册页同一套 */
+    public static void openDoc(Context c, String kind) {
         try {
             Intent i = new Intent(c, ManualActivity.class);
-            i.putExtra(EXTRA_CH, ch);
-            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);   // 47.5：复用栈内实例时也要把它带到前台（原来只有 NEW_TASK，ROM 会吞掉那一步）
+            i.putExtra(EXTRA_DOC, kind);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
             c.startActivity(i);
         } catch (Throwable t) { }
     }
@@ -70,33 +76,35 @@ public class ManualActivity extends AppCompatActivity {
         setContentView(root);
         hookInsets();   // 45 号单：避开状态栏／导航条
         try {
-            if (b != null) chapter = b.getInt(K_CH, -1);
-            else if (getIntent() != null) chapter = getIntent().getIntExtra(EXTRA_CH, -1);
+            if (b != null) { docKind = b.getString(K_DOC, ""); }
+            else if (getIntent() != null) {
+                docKind = getIntent().getStringExtra(EXTRA_DOC);
+                if (docKind == null) docKind = "";
+            }
         } catch (Throwable t) { }
-        if (chapter < -1 || chapter >= Manual.CH_TITLE.length) chapter = -1;
-        render(false);
+        if (docKind.length() == 0) docKind = Docs.LIC;   // 12-05：只剩单页文档，没点名就落到开源许可
+        renderDoc();
     }
 
-    /** 47.5 号单：复用栈内实例时（singleTop／CLEAR_TOP）走到这里——重读目标章再画，避免「点了没反应」 */
+    /** 47.5 号单：复用栈内实例时（singleTop／CLEAR_TOP）走到这里——换页再画，避免「点了没反应」 */
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         try { setIntent(intent); } catch (Throwable t) { }
         try {
-            int ch = (intent == null) ? -1 : intent.getIntExtra(EXTRA_CH, -1);
-            if (ch < -1 || ch >= Manual.CH_TITLE.length) ch = -1;
-            chapter = ch;
-            render(false);
+            String dk = (intent == null) ? null : intent.getStringExtra(EXTRA_DOC);
+            if (dk != null && dk.length() > 0) docKind = dk;
+            renderDoc();
         } catch (Throwable t) { }
     }
 
     @Override protected void onSaveInstanceState(Bundle b) {
         super.onSaveInstanceState(b);
-        try { b.putInt(K_CH, chapter); } catch (Throwable t) { }
+        try { b.putString(K_DOC, docKind); } catch (Throwable t) { }
     }
 
-    /** 返回键：章内容页 → 回目录（带转场）；目录页 → 退出 */
+    /** 12-05：手册子页的返回键先回目录，其余照旧退出 */
     @Override public void onBackPressed() {
-        if (chapter >= 0) { chapter = -1; render(false); return; }
+        if (Docs.manualChild(docKind)) { backToToc(); return; }
         super.onBackPressed();
     }
 
@@ -121,7 +129,7 @@ public class ManualActivity extends AppCompatActivity {
     void buildRoot() {
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(col(android.R.attr.colorBackground, 0xFF101418));
+        Ui.paint(root);
 
         head = new LinearLayout(this);
         head.setOrientation(LinearLayout.VERTICAL);
@@ -129,6 +137,7 @@ public class ManualActivity extends AppCompatActivity {
         head.setPadding(dp(20), dp(20), dp(20), dp(6));
 
         backBtn = new MaterialButton(this, null, com.google.android.material.R.attr.borderlessButtonStyle);
+        Ui.pill(backBtn, false);
         backBtn.setText(Words.MN_BACK_DIR);
         backBtn.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         backBtn.setPadding(0, 0, 0, 0);
@@ -140,6 +149,7 @@ public class ManualActivity extends AppCompatActivity {
         backBtn.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) { onBackPressed(); }
         });
+        backBtn.setVisibility(View.GONE);
         head.addView(backBtn);
 
         tvTitle = tv("", 28, col(com.google.android.material.R.attr.colorOnSurface, 0xFFECF0F6));
@@ -154,7 +164,18 @@ public class ManualActivity extends AppCompatActivity {
         head.addView(tvSub);
         root.addView(head);
 
+        // 12-05：固定区。作者页把「作者」小标题＋立绘卡＋头像放在这里——
+        // 它在 ScrollView 之外，所以卡片不随正文上滚，也不会被滚动区截掉一截；
+        // 页面那条截断线自然落到立绘卡下方。
+        pin = new LinearLayout(this);
+        pin.setOrientation(LinearLayout.VERTICAL);
+        pin.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
+        pin.setPadding(dp(18), 0, dp(18), dp(2));
+        pin.setVisibility(View.GONE);
+        root.addView(pin);
+
         body = new ScrollView(this);
+        Ui.fade(body, 72);
         root.addView(body, new LinearLayout.LayoutParams(-1, 0, 1f));
         col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
@@ -163,82 +184,186 @@ public class ManualActivity extends AppCompatActivity {
         body.addView(col);
     }
 
-    /** forward=true＝往后走（目录→章），false＝往回走（章→目录） */
-    void render(boolean forward) {
+    /** 12-04：单页文档——标题、副标、整篇 md，不切章 */
+    void renderDoc() {
         if (col == null) return;
         col.removeAllViews();
+        pin.removeAllViews();
+        pin.setVisibility(View.GONE);
         col.setAlpha(1f);
         col.setTranslationX(0f);
-        if (chapter < 0) {
-            backBtn.setVisibility(View.GONE);
-            tvTitle.setText(Manual.TITLE);
-            tvSub.setText(Manual.SUB + verTail());
-            for (int i = 0; i < Manual.CH_TITLE.length; i++) col.addView(chapterItem(i));
-            col.addView(quiet(Words.MN_TAIL));
-        } else {
-            backBtn.setVisibility(View.VISIBLE);
-            tvTitle.setText(Manual.CH_TITLE[chapter]);
-            tvSub.setText(Manual.CH_SUB[chapter]);
-            renderMd(Manual.CH_MD[chapter]);
-        }
+        tvTitle.setText(Docs.title(docKind));
+        boolean au = Docs.AUTHOR.equals(docKind);
+        // 12-05：三页文档一律给返回——手册子页是「← 目录」，顶层三页是「← 返回」（直接退出本页）
+        boolean child = Docs.manualChild(docKind);
+        backBtn.setVisibility(View.VISIBLE);
+        backBtn.setText(child ? Words.MN_BACK_DIR : Words.MN_BACK_UP);
+        String v = verTail();
+        String sub = Docs.sub(docKind);
+        // 12-05：作者页不要副标（「谁在做…·应用版本 v…」），标题下面直接上立绘卡
+        tvSub.setVisibility((au || sub.length() == 0) ? View.GONE : View.VISIBLE);
+        tvSub.setText(sub + (v.length() == 0 ? "" : " · " + v));
+        if (au) buildAuthorPin();
+        if (Docs.MANUAL.equals(docKind)) buildToc(); else renderMd(Docs.md(docKind));
         body.post(new Runnable() { public void run() { try { body.scrollTo(0, 0); } catch (Throwable t) { } } });
-        // 47 号单：同页切换的转场（进＝淡入＋从右侧轻推；返回＝淡入＋从左轻推）
-        try {
-            col.setAlpha(0f);
-            col.setTranslationX(dp(forward ? 28 : -28));
-            col.animate().alpha(1f).translationX(0f).setDuration(220)
-                    .setInterpolator(new DecelerateInterpolator()).start();
-        } catch (Throwable t) { }
     }
 
-    /** 目录里的一行：章号 ＋ 章标题 ＋ 小节名（整条可点） */
-    View chapterItem(final int idx) {
-        MaterialCardView c = card(true);
-        c.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) { chapter = idx; render(true); }
-        });
+    /** 12-05：手册目录。三个胶囊，前两个进子页，第三个占位——点一下只说一句这不是 bug。 */
+    void buildToc() {
+        addTocItem(Words.MN_TOC_INTRO_T, Words.MN_TOC_INTRO_D, Docs.MANUAL_INTRO, true);
+        addTocItem(Words.MN_TOC_TOOLS_T, Words.MN_TOC_TOOLS_D, Docs.MANUAL_TOOLS, true);
+        addTocItem(Words.MN_TOC_FIX_T, Words.MN_TOC_FIX_D, null, false);
+    }
+
+    void addTocItem(String title, String desc, final String go, boolean on) {
+        GlassCard c = card(true);
         LinearLayout in = new LinearLayout(this);
         in.setOrientation(LinearLayout.HORIZONTAL);
         in.setGravity(Gravity.CENTER_VERTICAL);
         in.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
-        in.setPadding(dp(16), dp(14), dp(14), dp(14));
+        in.setPadding(dp(16), dp(15), dp(14), dp(15));
 
-        TextView num = tv(Manual.CH_NUM.length > idx ? Manual.CH_NUM[idx] : String.valueOf(idx + 1), 15, prim());
-        num.setTypeface(null, Typeface.BOLD);
-        num.setGravity(Gravity.CENTER);
-        GradientDrawable g = new GradientDrawable();
-        g.setShape(GradientDrawable.OVAL);
-        g.setColor((prim() & 0x00FFFFFF) | 0x22000000);
-        num.setBackground(g);
-        num.setLayoutParams(new LinearLayout.LayoutParams(dp(28), dp(28)));
-        in.addView(num);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
 
-        LinearLayout c2 = new LinearLayout(this);
-        c2.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, -2, 1f);
-        clp.leftMargin = dp(12);
-        c2.setLayoutParams(clp);
-        TextView t = tv(Manual.CH_TITLE[idx], 15, col(com.google.android.material.R.attr.colorOnSurface, 0xFFECF0F6));
-        t.setTypeface(null, Typeface.BOLD);
+        TextView t = tv(title, 15, on ? col(com.google.android.material.R.attr.colorOnSurface, 0xFFECF0F6) : colVariant());
+        t.setTypeface(null, android.graphics.Typeface.BOLD);
         t.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
-        c2.addView(t);
-        TextView d = tv(Manual.CH_SUB[idx], 12, colVariant());
+        box.addView(t);
+
+        TextView d = tv(desc, 12, colVariant());
         d.setPadding(0, dp(3), 0, 0);
         d.setLineSpacing(dp(2), 1f);
         d.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
-        c2.addView(d);
-        in.addView(c2);
+        box.addView(d);
+        in.addView(box);
 
         ImageView arrow = new ImageView(this);
         arrow.setImageResource(R.drawable.ic_chevron);
         arrow.setImageTintList(ColorStateList.valueOf(colVariant()));
+        arrow.setAlpha(on ? 1f : 0.35f);
         LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(dp(20), dp(20));
         alp.leftMargin = dp(10);
         arrow.setLayoutParams(alp);
         in.addView(arrow);
 
         c.addView(in);
-        return c;
+        c.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                if (go == null) {
+                    try { Toast.makeText(ManualActivity.this, Words.MN_FIX_OFF, Toast.LENGTH_SHORT).show(); } catch (Throwable t) { }
+                    return;
+                }
+                docKind = go;
+                renderDoc();
+            }
+        });
+        col.addView(c);
+    }
+
+    /** 子页返回目录：不重开 Activity，直接换 kind 重画 */
+    void backToToc() {
+        if (!Docs.manualChild(docKind)) return;
+        docKind = Docs.MANUAL;
+        renderDoc();
+    }
+
+    /**
+     * 12-05：作者页顶上那一整块，钉在滚动区之外——
+     * 「作者」小标题 → 立绘卡 → 头像圆片＋昵称 → 出处一行。
+     * 带 try 兜底：这一块画不出来也不能把整页拖黑。
+     */
+    void buildAuthorPin() {
+        try {
+            pin.setVisibility(View.VISIBLE);
+            pin.addView(secTitle(Docs.AUTHOR_HEAD));
+
+            final AuthorHero h = new AuthorHero(this);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.topMargin = dp(2);
+            lp.bottomMargin = dp(16);
+            h.setLayoutParams(lp);
+            pin.addView(h);
+            h.post(new Runnable() { public void run() { try { h.play(); } catch (Throwable t) { } } });
+
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
+            row.setPadding(dp(6), 0, dp(6), 0);
+
+            Avatar av = new Avatar(this);
+            av.setLayoutParams(new LinearLayout.LayoutParams(dp(56), dp(56)));
+            av.setBitmap(avatarBitmap());
+            row.addView(av);
+
+            TextView nick = tv(Docs.AUTHOR_NAME, 18, col(com.google.android.material.R.attr.colorOnSurface, 0xFFECF0F6));
+            nick.setTypeface(null, Typeface.BOLD);
+            LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(0, -2, 1f);
+            nlp.leftMargin = dp(14);
+            nick.setLayoutParams(nlp);
+            row.addView(nick);
+            pin.addView(row);
+
+            TextView by = tv(Docs.AUTHOR_BY, 12, colVariant());
+            by.setPadding(dp(6), dp(10), dp(6), dp(2));
+            by.setLineSpacing(dp(3), 1f);
+            by.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
+            pin.addView(by);
+        } catch (Throwable t) { pin.setVisibility(View.GONE); }
+    }
+
+    /** 头像原图 2048px，采 1/4 解出来给 56dp 的圆片够用，整张位图别扛进内存 */
+    Bitmap avatarBitmap() {
+        try (InputStream in = getAssets().open("author-avatar.jpg")) {
+            BitmapFactory.Options o = new BitmapFactory.Options();
+            o.inSampleSize = 4;
+            return BitmapFactory.decodeStream(in, null, o);
+        } catch (Throwable t) { return null; }
+    }
+
+    /** 12-05：圆形头像——Shader 居中裁成正方再画圆裁切；底图缺失就是个空圆，不崩 */
+    static class Avatar extends View {
+        final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final Matrix m = new Matrix();
+        Bitmap bmp;
+
+        Avatar(Context c) {
+            super(c);
+            boolean light = Ui.tone(c) == Ui.LIGHT;
+            p.setColor(light ? 0xFFE8EBF2 : 0xFF232732);
+            ring.setStyle(Paint.Style.STROKE);
+            ring.setStrokeWidth(getResources().getDisplayMetrics().density);
+            ring.setColor(light ? 0x1A000000 : 0x26FFFFFF);
+        }
+
+        void setBitmap(Bitmap b) { bmp = b; fit(); invalidate(); }
+
+        @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
+            super.onSizeChanged(w, h, ow, oh);
+            fit();
+        }
+
+        void fit() {
+            int w = getWidth(), h = getHeight();
+            if (bmp == null || w == 0 || h == 0) return;
+            float s = Math.max(w / (float) bmp.getWidth(), h / (float) bmp.getHeight());
+            m.reset();
+            m.setScale(s, s);
+            m.postTranslate((w - bmp.getWidth() * s) / 2f, (h - bmp.getHeight() * s) / 2f);
+            BitmapShader sh = new BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+            sh.setLocalMatrix(m);
+            p.setShader(sh);
+        }
+
+        @Override protected void onDraw(Canvas c) {
+            int w = getWidth(), h = getHeight();
+            float r = Math.min(w, h) / 2f;
+            c.drawCircle(w / 2f, h / 2f, r, p);
+            c.drawCircle(w / 2f, h / 2f, r - ring.getStrokeWidth() / 2f, ring);
+        }
     }
 
     // ═════════ 47 号单 · markdown 块渲染（小节标题／段落／列表／表格／提示块） ═════════
@@ -310,21 +435,19 @@ public class ManualActivity extends AppCompatActivity {
         col.addView(t);
     }
 
-    void addSecTitle(String s) {
+    void addSecTitle(String s) { col.addView(secTitle(s)); }
+
+    /** 琥珀橙小标题本体（12-05 抽出来，固定区也要用同一个样式） */
+    TextView secTitle(String s) {
         TextView t = tv(inline(s), 16, prim());
         t.setTypeface(null, Typeface.BOLD);
         t.setPadding(dp(4), dp(18), dp(4), dp(6));
         t.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
-        col.addView(t);
+        return t;
     }
 
     void addQuote(String text) {
-        MaterialCardView c = new MaterialCardView(this);
-        c.setRadius(dp(14));
-        c.setCardElevation(0f);
-        c.setStrokeWidth(dp(1));
-        c.setStrokeColor((prim() & 0x00FFFFFF) | 0x66000000);
-        c.setCardBackgroundColor((prim() & 0x00FFFFFF) | 0x14000000);
+        GlassCard c = new GlassCard(this);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.topMargin = dp(2);
         lp.bottomMargin = dp(10);
@@ -387,8 +510,7 @@ public class ManualActivity extends AppCompatActivity {
         for (int i = 0; i < rs.size(); i++) cols = Math.max(cols, rs.get(i).length);
         String[] head = rs.get(0);
 
-        MaterialCardView c = card(false);
-        c.setCardBackgroundColor(col(com.google.android.material.R.attr.colorSurfaceVariant, 0xFF23272C));
+        GlassCard c = card(false);
         LinearLayout in = new LinearLayout(this);
         in.setOrientation(LinearLayout.VERTICAL);
         in.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
@@ -515,17 +637,12 @@ public class ManualActivity extends AppCompatActivity {
     String verTail() {
         String v = "";
         try { v = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Throwable t) { }
-        return v.length() == 0 ? "" : " · 应用版本 v" + v;
+        return v.length() == 0 ? "" : "应用版本 v" + v;
     }
 
-    MaterialCardView card(boolean clickable) {
-        MaterialCardView c = new MaterialCardView(this);
-        c.setRadius(dp(18));
-        c.setCardElevation(0f);
-        c.setStrokeWidth(dp(1));
-        c.setStrokeColor(col(com.google.android.material.R.attr.colorOutline, 0x339AA0A6));
-        c.setCardBackgroundColor(col(com.google.android.material.R.attr.colorSurface, 0xFF1B1F24));
-        if (clickable) { c.setClickable(true); c.setFocusable(true); ripple(c); }
+    GlassCard card(boolean clickable) {
+        GlassCard c = new GlassCard(this);
+        if (clickable) c.pressable();
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.bottomMargin = dp(8);
         c.setLayoutParams(lp);

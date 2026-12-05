@@ -91,6 +91,10 @@ public class A11yWatchdog {
         final Context c = ctx.getApplicationContext();
         Thread t = new Thread(new Runnable() {
             public void run() {
+                // 12-04 性能单：在册判定与上线日志挪进线程。这两句原来在主线程，
+                //   无障碍连接回调里读 Settings.Secure 被系统锁卡 1.2 秒（Skipped 145 frames）。
+                inList = hasSvc(readList(c));
+                log(c, "看门狗上线（开关=" + (isOn(c) ? "开" : "关") + "，周期 " + (intervalMs / 1000) + " 秒；当前" + (inList ? "在册" : "不在册") + "）");
                 try { Thread.sleep(10000L); } catch (Throwable x) { }
                 while (true) {
                     if (!paused) { try { tick(c, true); } catch (Throwable x) { } }
@@ -101,8 +105,6 @@ public class A11yWatchdog {
         t.setDaemon(true);
         thread = t;
         t.start();
-        inList = hasSvc(readList(c));
-        log(c, "看门狗上线（开关=" + (isOn(c) ? "开" : "关") + "，周期 " + (intervalMs / 1000) + " 秒；当前" + (inList ? "在册" : "不在册") + "）");
     }
 
     /**

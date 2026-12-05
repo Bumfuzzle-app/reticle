@@ -67,6 +67,23 @@ public class VeriService extends AccessibilityService {
         connected = true;
         A11yLink.onUp("onServiceConnected");   // 53 号单：连接态判据（进程内真值）
         INSTANCE = this;
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        if (dm != null) { screenW = dm.widthPixels; screenH = dm.heightPixels; }
+        if (cbExec == null) cbExec = Executors.newSingleThreadExecutor();
+        try { Mascot.attach(this); } catch (Throwable t) { log("mascot attach fail " + t); }
+        // 12-04 性能单：目录准备、旧图清理、日志、服务唤醒全部挪出主线程。
+        //   原来这一坨在无障碍连接回调里同步跑，其中 A11yWatchdog.start 读 Settings.Secure
+        //   被系统锁卡住 —— 实测冷启动 Skipped 145 frames、HWUI Davey duration=1226ms，
+        //   而且每次都一样长（1.2 秒）。服务连上只要状态对；活儿晚 300ms 干，跟绘制错开。
+        Thread boot = new Thread(new Runnable() { public void run() { heavyInit(); } });
+        boot.setDaemon(true);
+        boot.start();
+        running = true;
+    }
+
+    /** onServiceConnected 之后的重活：建目录、清旧截图、写状态、拉后台服务、起 worker。 */
+    void heavyInit() {
+        try { Thread.sleep(300L); } catch (Throwable x) { }   // 让首帧先画出去
         root = Home.get(this);
         if (root == null) root = new File(Home.DIR);
         inDir = new File(root, "in");
@@ -98,29 +115,24 @@ public class VeriService extends AccessibilityService {
             }
         }
         try {
-            DisplayMetrics dm0 = getResources().getDisplayMetrics();
-            int w0 = dm0 != null ? dm0.widthPixels : 0;
-            int h0 = dm0 != null ? dm0.heightPixels : 0;
             writeAll(new File(outDir, "service_status.json"),
-                    ("{\"connected_at\":" + System.currentTimeMillis() + ",\"screen\":[" + w0 + "," + h0 + "]}\n").getBytes(StandardCharsets.UTF_8));
+                    ("{\"connected_at\":" + System.currentTimeMillis() + ",\"screen\":[" + screenW + "," + screenH + "]}\n").getBytes(StandardCharsets.UTF_8));
         } catch (Throwable t) { }
         logFile = new File(root, "logs/service.log");
-        DisplayMetrics dm = getResources().getDisplayMetrics();
-        if (dm != null) { screenW = dm.widthPixels; screenH = dm.heightPixels; }
-        if (cbExec == null) cbExec = Executors.newSingleThreadExecutor();
         log("connected screen=" + screenW + "x" + screenH + " root=" + root.getAbsolutePath());
         shizukuBootstrap();
-        try { A11yWatchdog.start(this); } catch (Throwable t) { }
-        try { WatchdogService.ensure(this); } catch (Throwable t) { }
-        try { Notifier.resumeIsland(this); } catch (Throwable t) { }
-        McpServer.start(this);
-        running = true;
+        // 2026-11-26：引导没走完前不唤后台服务（首启只许看动画）
+        if (OnboardActivity.done(this)) {
+            try { A11yWatchdog.start(this); } catch (Throwable t) { }
+            try { WatchdogService.ensure(this); } catch (Throwable t) { }
+            try { Notifier.resumeIsland(this); } catch (Throwable t) { }
+            McpServer.start(this);
+        }
         if (worker == null || !worker.isAlive()) {
             worker = new Thread(new Runnable() { public void run() { loop(); } });
             worker.setDaemon(true);
             worker.start();
         }
-        try { Mascot.attach(this); } catch (Throwable t) { log("mascot attach fail " + t); }
     }
 
     @Override
@@ -335,7 +347,7 @@ public class VeriService extends AccessibilityService {
         int op = parseInt(kv.get("op"), 0);
         boolean ong = !"0".equals(kv.get("ongoing"));
         String r;
-        if ("p".equals(mode)) r = Notifier.promoted(this, id, title, content, parseInt(kv.get("progress"), 60));
+        if ("p".equals(mode)) r = Notifier.promoted(this, title, content, parseInt(kv.get("progress"), 60));
         else if ("m".equals(mode)) r = Words.RP_MEDIA_GONE;   // 72 号单：媒体路线已整体移除
         else if ("b".equals(mode)) r = Notifier.islandB(this, id, op, scene, title, content, ong);
         else if ("c".equals(mode)) r = Notifier.islandC(this, id, op, scene, title, content, ong);
@@ -642,7 +654,7 @@ public class VeriService extends AccessibilityService {
     private String loopTest(Map<String, String> kv) {
         String[] ap = kv.get("a").split(",");
         String[] bp = kv.get("b").split(",");
-        String[] rg = kv.get("region").split(",");
+        String[] rg = regionParts(kv.get("region"));
         int rounds = parseInt(kv.get("rounds"), 20);
         int timeout = parseInt(kv.get("timeout"), 3000);
         int poll = parseInt(kv.get("poll"), 420);
@@ -760,6 +772,13 @@ public class VeriService extends AccessibilityService {
                 + ",\"total_ms\":" + total + ",\"t0_wall\":" + tw + ",\"sends\":[" + marks + "]}";
     }
 
+    /** region 归一化，官方描述是「0 到 1 的 x y w h」，实测常被传成空格分隔或带方括号，一律按分隔符切。 */
+    private static String[] regionParts(String s) {
+        if (s == null) return new String[0];
+        String t = s.replace("[", " ").replace("]", " ");
+        return t.trim().split("[,\\s;]+");
+    }
+
     private String ocrCmd(Map<String, String> kv) {
         Bitmap bmp = null;
         try {
@@ -781,7 +800,7 @@ public class VeriService extends AccessibilityService {
         Bitmap crop = null;
         int ox = 0, oy = 0;
         if (kv.containsKey("region")) {
-            String[] rg = kv.get("region").split(",");
+            String[] rg = regionParts(kv.get("region"));
             int rx = (int) (Float.parseFloat(rg[0]) * fW);
             int ry = (int) (Float.parseFloat(rg[1]) * fH);
             int rw = Math.max(1, (int) (Float.parseFloat(rg[2]) * fW));
@@ -1078,6 +1097,8 @@ public class VeriService extends AccessibilityService {
         try { return s.dispatch(k); } catch (Throwable t) { return "{\"ok\":0,\"err\":\"" + esc(String.valueOf(t)) + "\"}"; }
     }
 
+    private static final String UI_KEYS = "[\"c\",\"b\",\"t\",\"clk\",\"ck\",\"d\",\"id\",\"off\",\"scr\",\"dis\"]";
+
     private String dumpUi(java.util.Map<String, String> kv) {
         ensureScreen();
         int maxNodes = parseInt(kv.get("max"), 120);
@@ -1088,16 +1109,18 @@ public class VeriService extends AccessibilityService {
         StringBuilder sb = new StringBuilder();
         int[] cnt = new int[]{0};
         int[] total = new int[]{0};
-        try { walkUi(root, 0, maxDepth, maxNodes, sb, cnt, total); } catch (Throwable t) { log("dumpUi err " + t); }
+        java.util.LinkedHashMap<String, String> dic = new java.util.LinkedHashMap<String, String>();
+        try { walkUi(root, 0, maxDepth, maxNodes, sb, cnt, total, dic); } catch (Throwable t) { log("dumpUi err " + t); }
         String pkg = "";
         try { CharSequence p = root.getPackageName(); if (p != null) pkg = p.toString(); } catch (Throwable t) { }
         int more = total[0] - cnt[0];
         if (more < 0) more = 0;
         return "{\"ok\":1,\"package\":\"" + esc(pkg) + "\",\"count\":" + cnt[0] + ",\"more\":" + more
                 + ",\"screen\":[" + screenW + "," + screenH + "]"
-                + ",\"viewport\":[0,0," + screenW + "," + screenH + "]"
                 + ",\"scroll\":" + scrollInfo(root)
-                + ",\"nodes\":[" + sb.toString() + "]}";
+                + ",\"cls\":" + clsJson(dic)
+                + ",\"keys\":" + UI_KEYS
+                + ",\"rows\":[" + sb.toString() + "]}";
     }
 
     /** 100 A5：有滚动容器就把它的位置报出来（scroll_y 取不到时给 -1，不猜）。 */
@@ -1118,35 +1141,6 @@ public class VeriService extends AccessibilityService {
         return "{\"b\":[" + rc.left + "," + rc.top + "," + rc.right + "," + rc.bottom
                 + "],\"c\":\"" + esc(shortCls(nodeCls(sc))) + "\",\"children\":" + cn
                 + ",\"scroll_y\":" + sy + "}";
-    }
-    private void walkUiOld(AccessibilityNodeInfo n, int depth, int maxDepth, int maxNodes, StringBuilder sb, int[] cnt) {
-        if (n == null || cnt[0] >= maxNodes || depth > maxDepth) return;
-        String tx = "", dc = "", vid = "", cls = "";
-        try { CharSequence c1 = n.getText(); if (c1 != null) tx = c1.toString(); } catch (Throwable e) { }
-        try { CharSequence c2 = n.getContentDescription(); if (c2 != null) dc = c2.toString(); } catch (Throwable e) { }
-        try { String v = n.getViewIdResourceName(); if (v != null) vid = v; } catch (Throwable e) { }
-        try { CharSequence c3 = n.getClassName(); if (c3 != null) cls = c3.toString(); } catch (Throwable e) { }
-        boolean clk = false;
-        try { clk = n.isClickable(); } catch (Throwable e) { }
-        if (tx.length() > 0 || dc.length() > 0 || vid.length() > 0 || clk) {
-            int L = 0, T = 0, R = 0, Bd = 0;
-            try { Rect rc = new Rect(); n.getBoundsInScreen(rc); L = rc.left; T = rc.top; R = rc.right; Bd = rc.bottom; } catch (Throwable e) { }
-            if (cnt[0] > 0) sb.append(",");
-            sb.append("{\"t\":\"").append(esc(clipS(tx, 100)))
-              .append("\",\"d\":\"").append(esc(clipS(dc, 80)))
-              .append("\",\"id\":\"").append(esc(shortId(vid)))
-              .append("\",\"c\":\"").append(esc(shortCls(cls)))
-              .append("\",\"b\":[").append(L).append(",").append(T).append(",").append(R).append(",").append(Bd)
-              .append("],\"clk\":").append(clk ? 1 : 0).append("}");
-            cnt[0]++;
-        }
-        int cn = 0;
-        try { cn = n.getChildCount(); } catch (Throwable e) { }
-        for (int i = 0; i < cn && cnt[0] < maxNodes; i++) {
-            AccessibilityNodeInfo ch = null;
-            try { ch = n.getChild(i); } catch (Throwable e) { }
-            if (ch != null) walkUi(ch, depth + 1, maxDepth, maxNodes, sb, cnt, new int[]{0});
-        }
     }
 
     private static String clipS(String s, int max) {
@@ -1506,12 +1500,13 @@ public class VeriService extends AccessibilityService {
         long t0 = SystemClock.uptimeMillis();
         AccessibilityNodeInfo hit = null;
         int seen = 0;
+        int picked = index;
         String ocrT = null;
         float ocrX = 0, ocrY = 0;
         while (true) {
             List<AccessibilityNodeInfo> found = findNodes(text, exact, desc, id, 400);
             seen = found.size();
-            if (seen > index) { hit = found.get(index); break; }
+            if (seen > index) { picked = pickUsable(found, index, text); hit = found.get(picked); break; }
             if (allowOcr && text.trim().length() > 0) {
                 String[] o = ocrFind(text.trim(), exact);
                 if (o != null) { ocrX = Float.parseFloat(o[0]); ocrY = Float.parseFloat(o[1]); ocrT = o[2]; break; }
@@ -1600,6 +1595,7 @@ public class VeriService extends AccessibilityService {
           .append(",\"target\":").append(target)
           .append(",\"tree_hits\":").append(seen)
           .append(",\"index\":").append(index)
+          .append(",\"picked\":").append(picked)
           .append(",\"ocr_fallback\":").append(ocrUsed)
           .append(",\"find_ms\":").append(findMs)
           .append(",\"click_ok\":").append(clickOk ? 1 : 0)
@@ -1965,13 +1961,17 @@ public class VeriService extends AccessibilityService {
         String via = "";
         String target = "null";
         String hitText = "";
+        int picked = index;
         List<AccessibilityNodeInfo> hit = null;
         String[] ocrHit = null;
         while (true) {
             List<AccessibilityNodeInfo> found = findNodes(text, exact, desc, id, 400);
             int tn = treeNodeCount();
             if (tn > 0) treeSeen = 1;
-            if (found.size() > index) { hit = found; via = "tree"; end = "found"; break; }
+            if (found.size() > index) {
+                picked = pickUsable(found, index, text);
+                hit = found; via = "tree"; end = "found"; break;
+            }
             if (allowOcr && text.trim().length() > 0) {
                 String[] o = ocrFind(text.trim(), exact);
                 if (o != null) {
@@ -1999,7 +1999,7 @@ public class VeriService extends AccessibilityService {
             int rollScreens = 0;
             if (via.equals("tree")) {
                 android.graphics.Rect rcv = new android.graphics.Rect();
-                try { hit.get(index).getBoundsInScreen(rcv); } catch (Throwable t) { }
+                try { hit.get(picked).getBoundsInScreen(rcv); } catch (Throwable t) { }
                 onScreen = inView(rcv) ? 1 : 0;
                 if (onScreen == 0) {
                     String nd = dir;
@@ -2015,7 +2015,8 @@ public class VeriService extends AccessibilityService {
                         List<AccessibilityNodeInfo> f2 = findNodes(text, exact, desc, id, 400);
                         if (f2.size() > index) {
                             hit = f2;
-                            try { f2.get(index).getBoundsInScreen(rcv); } catch (Throwable t) { }
+                            picked = pickUsable(f2, index, text);
+                            try { f2.get(picked).getBoundsInScreen(rcv); } catch (Throwable t) { }
                             if (inView(rcv)) { onScreen = 1; break; }
                         }
                     }
@@ -2023,7 +2024,7 @@ public class VeriService extends AccessibilityService {
             }
             StringBuilder tinfo = new StringBuilder();
             if (via.equals("tree")) {
-                AccessibilityNodeInfo tgt = hit.get(index);
+                AccessibilityNodeInfo tgt = hit.get(picked);
                 target = nodeBrief(tgt);
                 try { CharSequence c = tgt.getText(); if (c != null) hitText = c.toString(); } catch (Throwable t) { }
                 if (hitText.length() == 0) {
@@ -2040,7 +2041,9 @@ public class VeriService extends AccessibilityService {
                  .append(",\"target\":").append(target)
                  .append(",\"target_text\":\"").append(esc(clipS(hitText, 60))).append("\"")
                  .append(",\"on_screen\":").append(onScreen)
-                 .append(",\"roll_screens\":").append(rollScreens);
+                 .append(",\"roll_screens\":").append(rollScreens)
+                 .append(",\"matched\":").append(hit.size())
+                 .append(",\"picked\":").append(picked);
             if (doTap && onScreen == 0) {   // ★143：看不见就别点
                 int ip0 = tinfo.indexOf("\"ok\":1");
                 if (ip0 >= 0) tinfo.replace(ip0, ip0 + 7, "\"ok\":0");
@@ -2085,6 +2088,40 @@ public class VeriService extends AccessibilityService {
           .append(",\"tapped\":0}");
         return sb.toString();
     }
+    /** ★2012：命中里挑「真能点」的那个。按 index 取到的是长副标题（clk=0、还在屏外）时，
+     *  换一个可见且有可点祖先的等价命中；挑不到就原样返回，index 语义不变。 */
+    private int pickUsable(List<AccessibilityNodeInfo> list, int index, String text) {
+        if (list == null || index < 0 || list.size() <= index) return index;
+        if (usableNode(list.get(index))) return index;
+        String q = text == null ? "" : text.trim();
+        int best = -1, bestScore = 0;
+        int cap = list.size() < 24 ? list.size() : 24;
+        for (int i = 0; i < cap; i++) {
+            if (i == index) continue;
+            AccessibilityNodeInfo n = list.get(i);
+            if (!usableNode(n)) continue;
+            String t = nodeTextOf(n);
+            int sc = 1;
+            if (q.length() > 0 && t.equals(q)) sc += 2;
+            else if (q.length() > 0 && t.startsWith(q)) sc += 1;
+            if (sc > bestScore) { bestScore = sc; best = i; }
+        }
+        return best >= 0 ? best : index;
+    }
+
+    private String nodeTextOf(AccessibilityNodeInfo n) {
+        try { CharSequence c = n.getText(); if (c != null) return c.toString(); } catch (Throwable t) { }
+        try { CharSequence c = n.getContentDescription(); if (c != null) return c.toString(); } catch (Throwable t) { }
+        return "";
+    }
+
+    /** 能点：在屏上（含安全边）＋ 自己或祖先可点。 */
+    private boolean usableNode(AccessibilityNodeInfo n) {
+        if (n == null) return false;
+        if (nodeRectVis(n)[4] != 1) return false;
+        return clickableAncestor(n) != null;
+    }
+
     /** ★143：节点是否真的在可视区里（上下各留 4% 躲状态栏／手势条）。树里有 ≠ 在眼前。 */
     private boolean inView(android.graphics.Rect rc) {
         ensureScreen();
@@ -2466,13 +2503,51 @@ public class VeriService extends AccessibilityService {
                 + "\",\"verified\":1,\"clip_restored\":" + clipRestored + ",\"ime_wait_ms\":" + imeMs + "}";
     }
 
-    private void walkUi(AccessibilityNodeInfo n, int depth, int maxDepth, int maxNodes, StringBuilder sb, int[] cnt, int[] total) {
-        walkUiFull(n, depth, maxDepth, maxNodes, sb, cnt, total, -1);
+    /** 160：控件类名压短码，映射由 dumpUi 的 cls 字典给出，未收录的类型保留原名。 */
+    private static String codeCls(String c) {
+        if (c == null || c.length() == 0) return "";
+        if (c.equals("View")) return "v";
+        if (c.equals("TextView")) return "t";
+        if (c.equals("ImageView")) return "i";
+        if (c.equals("EditText")) return "e";
+        if (c.equals("Button")) return "b";
+        if (c.equals("ImageButton")) return "ib";
+        if (c.equals("LinearLayout")) return "ll";
+        if (c.equals("FrameLayout")) return "fl";
+        if (c.equals("RelativeLayout")) return "rl";
+        if (c.equals("ViewGroup")) return "vg";
+        if (c.equals("RecyclerView")) return "rv";
+        if (c.equals("ListView")) return "lv";
+        if (c.equals("ScrollView")) return "sv";
+        if (c.equals("CheckBox")) return "cb";
+        if (c.equals("Switch")) return "sw";
+        if (c.equals("ProgressBar")) return "pb";
+        if (c.equals("SeekBar")) return "sb";
+        if (c.equals("WebView")) return "wv";
+        if (c.equals("SurfaceView")) return "sfv";
+        return c;
+    }
+
+    /** 160：cls 字典，只列本次真用到的码，码与类名相同的条目省略。 */
+    private static String clsJson(java.util.Map<String, String> m) {
+        if (m == null || m.isEmpty()) return "{}";
+        StringBuilder b = new StringBuilder("{");
+        boolean f = true;
+        for (java.util.Map.Entry<String, String> e : m.entrySet()) {
+            if (!f) b.append(",");
+            b.append("\"").append(esc(e.getKey())).append("\":\"").append(esc(e.getValue())).append("\"");
+            f = false;
+        }
+        return b.append("}").toString();
+    }
+
+    private void walkUi(AccessibilityNodeInfo n, int depth, int maxDepth, int maxNodes, StringBuilder sb, int[] cnt, int[] total, java.util.Map<String, String> dic) {
+        walkUiFull(n, depth, maxDepth, maxNodes, sb, cnt, total, -1, dic);
     }
 
     /** 100 A1/A3：每个节点带 vis（按当前视口裁）／off（裁不动＝完全屏外）；颠倒或越屏的两端一起裁到屏内。
      *  同时统计 total，供 max 截断时回报「还有 N 个没给」。 */
-    private void walkUiFull(AccessibilityNodeInfo n, int depth, int maxDepth, int maxNodes, StringBuilder sb, int[] cnt, int[] total, int clickableIdx) {
+    private void walkUiFull(AccessibilityNodeInfo n, int depth, int maxDepth, int maxNodes, StringBuilder sb, int[] cnt, int[] total, int clickableIdx, java.util.Map<String, String> dic) {
         if (n == null || depth > maxDepth || total[0] >= 5000) return;
         String tx = "", dc = "", vid = "", cls = "";
         try { CharSequence c1 = n.getText(); if (c1 != null) tx = c1.toString(); } catch (Throwable e) { }
@@ -2488,19 +2563,26 @@ public class VeriService extends AccessibilityService {
             total[0]++;
             if (cnt[0] < maxNodes) {
                 int[] cr = nodeRectVis(n);
+                String sc = shortCls(cls);
+                String code = codeCls(sc);
+                if (!code.equals(sc)) dic.put(code, sc);
+                java.util.ArrayList<String> cells = new java.util.ArrayList<String>();
+                cells.add("\"" + esc(code) + "\"");
+                cells.add("[" + cr[0] + "," + cr[1] + "," + cr[2] + "," + cr[3] + "]");
+                cells.add(tx.length() > 0 ? "\"" + esc(clipS(tx, 100)) + "\"" : "0");
+                cells.add(clk ? "1" : "0");
+                cells.add(clickableIdx >= 0 ? String.valueOf(clickableIdx) : "0");
+                cells.add(dc.length() > 0 ? "\"" + esc(clipS(dc, 80)) + "\"" : "0");
+                cells.add(vid.length() > 0 ? "\"" + esc(shortId(vid)) + "\"" : "0");
+                cells.add(String.valueOf(cr[5]));
+                cells.add(scr ? "1" : "0");
+                cells.add(en ? "0" : "1");
+                int last = cells.size() - 1;
+                while (last > 1 && cells.get(last).equals("0")) last--;   // 尾部默认值省略，读时按 keys 补
                 if (cnt[0] > 0) sb.append(",");
-                sb.append("{\"t\":\"").append(esc(clipS(tx, 100)))
-                  .append("\",\"d\":\"").append(esc(clipS(dc, 80)))
-                  .append("\",\"id\":\"").append(esc(shortId(vid)))
-                  .append("\",\"c\":\"").append(esc(shortCls(cls)))
-                  .append("\",\"b\":[").append(cr[0]).append(",").append(cr[1]).append(",").append(cr[2]).append(",").append(cr[3])
-                  .append("],\"vis\":").append(cr[4])
-                  .append(",\"off\":").append(cr[5])
-                  .append(",\"clk\":").append(clk ? 1 : 0)
-                  .append(",\"en\":").append(en ? 1 : 0)
-                  .append(",\"scr\":").append(scr ? 1 : 0)
-                  .append(",\"ck\":").append(clickableIdx)
-                  .append("}");
+                sb.append("[");
+                for (int ci = 0; ci <= last; ci++) { if (ci > 0) sb.append(","); sb.append(cells.get(ci)); }
+                sb.append("]");
                 myIdx = cnt[0];
                 cnt[0]++;
             }
@@ -2511,7 +2593,7 @@ public class VeriService extends AccessibilityService {
         for (int i = 0; i < cn; i++) {
             AccessibilityNodeInfo ch = null;
             try { ch = n.getChild(i); } catch (Throwable e) { }
-            if (ch != null) walkUiFull(ch, depth + 1, maxDepth, maxNodes, sb, cnt, total, childClk);
+            if (ch != null) walkUiFull(ch, depth + 1, maxDepth, maxNodes, sb, cnt, total, childClk, dic);
         }
     }
 
@@ -2795,11 +2877,9 @@ public class VeriService extends AccessibilityService {
         for (int i = 0; i < lines.size(); i++) {
             Object[] L = lines.get(i);
             String t = (String) L[0];
-            int cx = ((Integer) L[1]).intValue(), cy = ((Integer) L[2]).intValue();
             int[] bb = (int[]) L[3];
             if (i > 0) sb.append(",");
             sb.append("{\"t\":\"").append(esc(clipS(t, 120))).append("\"")
-              .append(",\"x\":").append(cx).append(",\"y\":").append(cy)
               .append(",\"b\":[").append(bb[0]).append(",").append(bb[1]).append(",").append(bb[2]).append(",").append(bb[3]).append("]")
               .append("}");
         }

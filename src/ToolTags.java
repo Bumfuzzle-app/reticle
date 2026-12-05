@@ -3,41 +3,36 @@ package app.reticle;
 import org.json.JSONObject;
 
 /**
- * 65 号单 · D 线：工具显示规范（24 个工具一个不许漏）。
+ * 65 号单 · D 线：工具显示规范（21 个工具一个不许漏）。
  *
  * · 一处维护：工具名 → 图标符号 ＋ 中文短标签 ＋ 有区分度的摘要；气泡第一行＝「图标 标签 · 摘要」。
  * · 未识别工具走兜底（原名当标签、无图标符号），**不留空白**。
  * · ★敏感不上屏：input／paste 的正文一律不显（只报字数）；像令牌／口令的参数值一律打码。
- * · 图标用单色 Unicode 符号（矢量图标 res/ 里不足 26 个；符号在任何主题下都可辨、不占资源）。
+ * · 图标用单色 Unicode 符号（矢量图标 res/ 里不足 21 个；符号在任何主题下都可辨、不占资源）。
  */
 public class ToolTags {
 
-    /** 24 个工具：{名字, 图标, 中文短标签}——顺序与 McpServer.tools/list 对齐。 */
+    /** 19 个工具：{名字, 图标}——顺序与 McpServer.tools/list 对齐；文字在 Words.TT_L_*。 */
     static final String[][] T = {
-        {"ping",            "●", "回铃"},
-        {"shell",           "⌘", "执行命令"},
-        {"shot",            "◎", "截图"},
-        {"act",            "✛", "动手"},
-        {"ui",              "▤", "读界面"},
-        {"ocr",             "文", "认字"},
-        {"input",           "⌨", "输入文字"},
-        {"notify",          "✦", "通知"},
-        {"build",           "⚒", "打包"},
-        {"download",        "⤓", "下载"},
-        {"buzz",            "◈", "震动"},
-        {"status",          "ℹ", "状态"},
-        {"help",            "?", "工具目录"},
-        {"acttest",         "✓", "动作自测"},
-        {"tap_text",        "⌖", "按文字点"},
-        {"wait_text",       "◷", "等文字"},
-        {"scroll",          "↕", "滚动"},
-        {"paste",           "⧉", "粘贴"},
-        {"scroll_to_text",  "⇅", "滚着找"},
-        {"do_chain",        "⛓", "批量动作"},
-        {"windows",         "▢", "看窗口"},
-        {"render",          "▦", "出图"},
-        {"sheet",           "⊞", "表格"},
-        {"texts",           "☰", "整屏文字"},
+        {"ping",            "●"},
+        {"shell",           "⌘"},
+        {"see",             "◎"},
+        {"act",             "✛"},
+        {"input",           "⌨"},
+        {"notify",          "✦"},
+        {"gradle",          "⚙"},
+        {"install",         "⇪"},
+        {"file",            "⊞"},
+        {"buzz",            "◈"},
+        {"status",          "ℹ"},
+        {"help",            "?"},
+        {"tap_text",        "⌖"},
+        {"wait_text",       "◷"},
+        {"scroll",          "↕"},
+        {"paste",           "⧉"},
+        {"scroll_to_text",  "⇅"},
+        {"do_chain",        "⛓"},
+        {"render",          "▦"},
     };
 
     /** 工具个数（与 T 的行数一致；验收 grep 对表用）。 */
@@ -55,80 +50,179 @@ public class ToolTags {
         return r == null ? "" : r[1];
     }
 
-    /** 中文短标签（未识别工具＝原名兜底，绝不空白）。 */
+    /** 短标签（未识别工具＝原名兜底，绝不空白）；文字走 Words，切语言即生效。 */
     public static String label(String name) {
-        String[] r = row(name);
-        if (r == null) return name == null ? "?" : name;
-        return r[2];
+        if (name == null) return "?";
+        switch (name) {
+            case "ping": return Words.TT_L_PING;
+            case "shell": return Words.TT_L_SHELL;
+            case "see": return Words.TT_L_SEE;
+            case "act": return Words.TT_L_ACT;
+            case "input": return Words.TT_L_INPUT;
+            case "notify": return Words.TT_L_NOTIFY;
+            case "gradle": return Words.TT_L_GRADLE;
+            case "install": return Words.TT_L_INSTALL;
+            case "file": return Words.TT_L_FILE;
+            case "buzz": return Words.TT_L_BUZZ;
+            case "status": return Words.TT_L_STATUS;
+            case "help": return Words.TT_L_HELP;
+            case "tap_text": return Words.TT_L_TAPTEXT;
+            case "wait_text": return Words.TT_L_WAITTEXT;
+            case "scroll": return Words.TT_L_SCROLL;
+            case "paste": return Words.TT_L_PASTE;
+            case "scroll_to_text": return Words.TT_L_SCROLLTO;
+            case "do_chain": return Words.TT_L_CHAIN;
+            case "render": return Words.TT_L_RENDER;
+        }
+        return name;
     }
 
-    /** 气泡第一行：图标 标签 · 摘要。 */
+    /** 本次调用的显示名（像 shell—读取文件那样按动作说人话）；认不出就退回工具短标签。 */
+    static String verb(String name, JSONObject a) {
+        if (name == null) return "?";
+        String act = Csv.lower(a == null ? "" : a.optString("action", "")).trim();
+        try {
+            if (name.equals("see")) {
+                if (act.length() == 0) act = "shot";
+                if (act.equals("shot")) return Words.TT_V_SHOT;
+                if (act.equals("ocr")) return Words.TT_V_OCR;
+                if (act.equals("ui")) return Words.TT_V_UI;
+                if (act.equals("texts")) return Words.TT_V_TEXTS;
+                if (act.equals("windows")) return Words.TT_V_WINDOWS;
+                return label(name);
+            }
+            if (name.equals("act")) {
+                if (act.length() == 0) act = "tap";
+                if (act.equals("tap")) return Words.TT_V_TAP;
+                if (act.equals("longpress")) return Words.TT_V_LONG;
+                if (act.equals("swipe")) return Words.TT_V_SWIPE;
+                if (act.equals("key")) return Words.TT_V_KEY;
+                return label(name);
+            }
+            if (name.equals("file")) {
+                if (act.length() == 0) act = "info";
+                if (act.equals("info")) return Words.TT_V_SHEET_INFO;
+                if (act.equals("read")) return Words.TT_V_SHEET_READ;
+                if (act.equals("query")) return Words.TT_V_SHEET_QUERY;
+                if (act.equals("export")) return Words.TT_V_SHEET_EXPORT;
+                if (act.equals("preview")) return Words.TT_V_SHEET_PREVIEW;
+                if (act.equals("find")) return Words.TT_V_FILE_FIND;
+                if (act.equals("download")) return Words.TT_V_FILE_DL;
+                return label(name);
+            }
+            if (name.equals("gradle")) {
+                String d = a == null ? "" : a.optString("download", "0");
+                return ("1".equals(d) || "true".equals(d)) ? Words.TT_V_GRADLE_ENV : Words.TT_V_GRADLE_CHECK;
+            }
+            if (name.equals("render")) {
+                String fm = Csv.lower(a == null ? "" : a.optString("format", "png")).trim();
+                if (fm.length() == 0) fm = "png";
+                if (fm.equals("pdf")) return Words.TT_V_RENDER_PDF;
+                if (fm.equals("html")) return Words.TT_V_RENDER_HTML;
+                if (fm.equals("png")) return Words.TT_V_RENDER_PNG;
+                return label(name);
+            }
+            if (name.equals("install")) return Words.TT_V_INSTALL;
+        } catch (Throwable t) { }
+        return label(name);
+    }
+
+    /** 不带图标、给通知标题与岛胶囊用的显示名；shell 用命令功能词。 */
+    public static String display(String name, JSONObject a) {
+        if ("shell".equals(name)) {
+            String w = shellWord(a == null ? "" : a.optString("command", ""));
+            return w.length() == 0 ? label(name) : shellName(w);
+        }
+        return verb(name, a);
+    }
+
+    /** 气泡第一行：图标 显示名 · 摘要。 */
     public static String line(String name, JSONObject a) {
         if ("shell".equals(name)) return shellAction(a == null ? "" : a.optString("command", ""));   // ★89.9 用户口径：命令只说功能、参数不上屏
         String ic = icon(name);
         String s = summary(name, a);
-        String head = (ic.length() == 0 ? "" : ic + " ") + label(name);
+        String head = (ic.length() == 0 ? "" : ic + " ") + verb(name, a);
         return s.length() == 0 ? head : head + " · " + s;
     }
 
     /** 有区分度的摘要（敏感一律不上屏）。 */
+    /** see 的摘要：动作名已经由 verb() 说了，这里只补细节（整屏／指定区域／最多几个）。 */
+    private static String seeSummary(JSONObject a) {
+        String act = Csv.lower(a == null ? "" : a.optString("action", "shot")).trim();
+        if (act.length() == 0) act = "shot";
+        if (act.equals("ocr")) return (a.optString("region", "").length() > 0) ? Words.TT_S_REGION : Words.TT_S_FULL;
+        if (act.equals("ui")) return (a.optString("max", "").length() > 0) ? String.format(Words.TT_S_UPTO, a.optString("max")) : "";
+        return "";
+    }
+
     public static String summary(String name, JSONObject a) {
         if (name == null) return "";
+        if (name.equals("install")) {
+            String ap = a.optString("apk", "").trim();
+            return ap.length() == 0 ? Words.TT_S_LATEST : clip(ap.substring(ap.lastIndexOf('/') + 1), 24);
+        }
         try {
+            if (name.equals("see")) return seeSummary(a);
             if (name.equals("shell")) return "";   // ★89.9：命令由 line() 直出中文功能（shell—读取文件）
-            if (name.equals("input")) return "内容不上屏（" + a.optString("text", "").length() + " 字）";
-            if (name.equals("paste")) return "内容不上屏（" + a.optString("text", "").length() + " 字）";
-            if (name.equals("sheet")) {
+            if (name.equals("input")) return String.format(Words.TT_S_HIDE, a.optString("text", "").length());
+            if (name.equals("paste")) return String.format(Words.TT_S_HIDE, a.optString("text", "").length());
+            if (name.equals("file")) {
                 String act = Csv.lower(a.optString("action", "info")).trim();
                 if (act.length() == 0) act = "info";
+                if (act.equals("download")) return hostOf(clean(a.optString("url", "")));
                 String fn = fileTail(a.optString("path", ""));
                 String tail = fn.length() == 0 ? "" : " " + fn;
                 if (act.equals("find")) {
                     String n = clean(a.optString("name", ""));
-                    return n.length() == 0 ? "找表格" : "找「" + clip(n, 14) + "」";
+                    return n.length() == 0 ? Words.TT_S_FIND_SHEET : String.format(Words.TT_S_FIND, clip(n, 14));
                 }
-                if (act.equals("info")) return "看画像" + tail;
+                if (act.equals("info")) return tail.trim();
                 if (act.equals("read")) {
                     String rg = clean(a.optString("range", ""));
-                    return "取 " + (rg.length() == 0 ? "一段" : clip(rg, 12)) + tail;
+                    return (rg.length() == 0 ? Words.TT_S_PART : clip(rg, 12)) + tail;
                 }
                 if (act.equals("query")) {
                     String sql = Csv.lower(a.optString("sql", ""));
-                    String k = sql.indexOf("count(") >= 0 ? "计数" : (sql.indexOf("sum(") >= 0 ? "求和" : "查询");
+                    String k = sql.indexOf("count(") >= 0 ? Words.TT_S_COUNT : (sql.indexOf("sum(") >= 0 ? Words.TT_S_SUM : Words.TT_S_QUERY);
                     return k + tail;
                 }
                 if (act.equals("export")) {
                     String fm = Csv.lower(a.optString("format", "xlsx")).trim();
-                    return "导出 " + (fm.length() == 0 ? "xlsx" : fm) + tail;
+                    return (fm.length() == 0 ? "xlsx" : fm) + tail;
                 }
-                if (act.equals("preview")) return "画 PDF" + tail;
+                if (act.equals("preview")) return tail.trim();
                 return tail.length() == 0 ? "" : tail.trim();
             }
-            if (name.equals("tap") || name.equals("longpress")) return "(" + a.optString("x", "?") + ", " + a.optString("y", "?") + ")";
-            if (name.equals("swipe")) return "(" + a.optString("x1", "?") + ", " + a.optString("y1", "?") + ")→(" + a.optString("x2", "?") + ", " + a.optString("y2", "?") + ")";
+            if (name.equals("act")) {
+                String aa = Csv.lower(a.optString("action", "tap")).trim();
+                if (aa.length() == 0) aa = "tap";
+                if (aa.equals("tap") || aa.equals("longpress")) return "(" + a.optString("x", "?") + ", " + a.optString("y", "?") + ")";
+                if (aa.equals("swipe")) return "(" + a.optString("x1", "?") + ", " + a.optString("y1", "?") + ")→(" + a.optString("x2", "?") + ", " + a.optString("y2", "?") + ")";
+                if (aa.equals("key")) return a.optString("key", "");
+                return "";
+            }
             if (name.equals("tap_text") || name.equals("wait_text") || name.equals("scroll_to_text")) {
                 String t = a.optString("text", "");
                 String d = a.optString("desc", "");
                 if (t.length() == 0) t = d;
                 if (t.length() == 0) t = a.optString("id", "");
-                return t.length() == 0 ? "" : "「" + clip(clean(t), 18) + "」";
+                return t.length() == 0 ? "" : String.format(Words.TT_S_QUOTE, clip(clean(t), 18));
             }
             if (name.equals("scroll")) return a.optString("direction", "down");
-            if (name.equals("key")) return a.optString("key", "");
-            if (name.equals("ocr")) return a.optString("region", "").length() > 0 ? "指定区域" : "整屏";
-            if (name.equals("ui")) return a.optString("max", "").length() > 0 ? "最多 " + a.optString("max") + " 个" : "";
             if (name.equals("notify")) {
                 String c = a.optString("content", "");
                 String t = a.optString("title", "");
                 String s = c.length() > 0 ? c : t;
                 return s.length() == 0 ? "" : clip(clean(s), 30);
             }
-            if (name.equals("build")) return a.optString("action", "status");
-            if (name.equals("download")) return hostOf(clean(a.optString("url", "")));
-            if (name.equals("download_status")) return a.optString("id", "").length() > 0 ? "任务 " + a.optString("id") : "全部任务";
+            if (name.equals("gradle")) {
+                String d = a.optString("download", "0");
+                return ("1".equals(d) || "true".equals(d)) ? Words.TT_S_DOWNLOAD : "";
+            }
+            if (name.equals("render")) return fileTail(a.optString("out", ""));
             if (name.equals("buzz")) return a.optString("duration_ms", "300") + " ms";
-            if (name.equals("do_chain")) return steps(a.optString("steps", "")) + " 步";
-            if (name.equals("help")) return a.optString("tool", "").length() > 0 ? a.optString("tool") : "全部";
+            if (name.equals("do_chain")) return String.format(Words.TT_S_STEPS, steps(a.optString("steps", "")));
+            if (name.equals("help")) return a.optString("tool", "").length() > 0 ? a.optString("tool") : Words.TT_S_ALL;
             if (name.equals("scroll_to_text")) return "";
             return "";
         } catch (Throwable t) { return ""; }
@@ -142,6 +236,16 @@ public class ToolTags {
         if (k >= 0) s = s.substring(k + 1);
         int d = s.lastIndexOf('.');
         if (d > 0) s = s.substring(0, d);
+        return clip(clean(s), 18);
+    }
+
+    /** 目录末段：气泡里只说工程名，不铺整条路径。 */
+    static String dirTail(String p) {
+        String s = p == null ? "" : p.trim();
+        if (s.length() == 0) return "";
+        while (s.length() > 1 && s.endsWith("/")) s = s.substring(0, s.length() - 1);
+        int k = s.lastIndexOf('/');
+        if (k >= 0) s = s.substring(k + 1);
         return clip(clean(s), 18);
     }
 
@@ -181,7 +285,7 @@ public class ToolTags {
             second = t;
             break;
         }
-        if (first.length() == 0) first = "脚本";
+        if (first.length() == 0) first = Words.TT_S_SCRIPT;
         return clean(second.length() == 0 ? first : first + " " + second);
     }
 
@@ -238,23 +342,35 @@ public class ToolTags {
     }
 
     // ═════════ 74 号单（2026-10-16）· 工具按「定位」分簇（界面列表用；簇顺序＝界面顺序） ═════════
-    /** {簇名, 工具名（逗号分隔）}——24 个工具一个不漏、一个不重。 */
+    /** {工具名（逗号分隔）}——19 个工具一个不漏、一个不重；簇名在 Words.TT_C_*。 */
     static final String[][] CLUSTERS = {
-        {"看屏幕",  "shot,ocr,ui,windows,texts"},
-        {"动手",    "act,input,paste,tap_text,wait_text,scroll,scroll_to_text,do_chain"},
-        {"消息与自检", "ping,status,help,buzz,notify"},
-        {"取件",    "download"},
-        {"打包 App", "build,shell,acttest"},
-        {"出图出文档", "render,sheet"},
+        {"see"},
+        {"act,input,paste,tap_text,wait_text,scroll,scroll_to_text,do_chain"},
+        {"ping,status,help,buzz,notify"},
+        {"file"},
+        {"install,shell"},
+        {"gradle"},
+        {"render"},
     };
 
     /** 簇数（与 CLUSTERS 行数一致；验收 grep 对表用）。 */
     public static int clusterCount() { return CLUSTERS.length; }
-    public static String clusterName(int i) { return (i < 0 || i >= CLUSTERS.length) ? "" : CLUSTERS[i][0]; }
+    public static String clusterName(int i) {
+        switch (i) {
+            case 0: return Words.TT_C_SEE;
+            case 1: return Words.TT_C_ACT;
+            case 2: return Words.TT_C_MSG;
+            case 3: return Words.TT_C_FILE;
+            case 4: return Words.TT_C_PKG;
+            case 5: return Words.TT_C_GRADLE;
+            case 6: return Words.TT_C_RENDER;
+        }
+        return "";
+    }
     /** 第 i 簇的工具名数组。 */
     public static String[] clusterTools(int i) {
         if (i < 0 || i >= CLUSTERS.length) return new String[0];
-        String[] a = CLUSTERS[i][1].split(",");
+        String[] a = CLUSTERS[i][0].split(",");
         for (int k = 0; k < a.length; k++) a[k] = a[k].trim();
         return a;
     }
@@ -268,10 +384,10 @@ public class ToolTags {
 
     /** 未就绪的整簇变灰：返回空串＝可用；否则＝"为什么不可用／需要什么"（人话，界面直接显示）。 */
     public static String clusterWhy(int i, boolean a11yOk, boolean envOk, boolean shxOk) {
-        if (i == 0 || i == 1) return a11yOk ? "" : "需要无障碍服务（眼睛和手都靠它）——先开启 Reticle 的无障碍";
+        if (i == 0 || i == 1) return a11yOk ? "" : Words.TT_W_A11Y;
         if (i == 4) {
-            if (!envOk) return "需要构建环境：点下面的『一键准备环境』下载 android.jar（25.8MB，官方源）";
-            if (!shxOk) return "环境齐了，能出包；但『装包』这一步要 shell 身份（Shizuku）——没通就装不上";
+            if (!envOk) return Words.TT_W_ENV;
+            if (!shxOk) return Words.TT_W_SHX;
             return "";
         }
         return "";
@@ -279,6 +395,7 @@ public class ToolTags {
 
     // ═════════ 89.9 号单（2026-10-18）· shell 说人话：命令第一个词 → 中文功能 ═════════
     /** 命令开头 → 中文功能；气泡写成 `shell—读取文件`（长破折号连接），参数一律不进气泡。 */
+    // 第二列是中文功能词，同时是通知图标的逻辑键（Notifier.iconFor 按它比）；显示时经 shellName() 换语言。
     static final String[][] SH = {
         {"ls", "读取文件"}, {"find", "读取文件"}, {"stat", "读取文件"}, {"cat", "读取文件"},
         {"head", "读取文件"}, {"tail", "读取文件"}, {"wc", "读取文件"}, {"less", "读取文件"},
@@ -305,56 +422,41 @@ public class ToolTags {
         {"sha256sum", "计算校验"}, {"md5sum", "计算校验"}, {"base64", "计算校验"},
     };
 
-    /** ★123：岛上胶囊只用两字（气泡标签太长，会把岛撑长）。 */
-    public static String shortName(String name) {
-        if (name == null) return "动作";
-        if (name.equals("ping")) return "回铃";
-        if (name.equals("shell")) return "命令";
-        if (name.equals("shot")) return "截图";
-        if (name.equals("act")) return "动手";
-        if (name.equals("tap")) return "点按";
-        if (name.equals("swipe")) return "滑动";
-        if (name.equals("key")) return "按键";
-        if (name.equals("ui")) return "读屏";
-        if (name.equals("ocr")) return "认字";
-        if (name.equals("input")) return "输入";
-        if (name.equals("longpress")) return "长按";
-        if (name.equals("notify")) return "通知";
-        if (name.equals("build")) return "打包";
-        if (name.equals("download")) return "下载";
-        if (name.equals("download_status")) return "进度";
-        if (name.equals("buzz")) return "震动";
-        if (name.equals("status")) return "状态";
-        if (name.equals("help")) return "目录";
-        if (name.equals("acttest")) return "自测";
-        if (name.equals("tap_text")) return "点字";
-        if (name.equals("wait_text")) return "等字";
-        if (name.equals("wait_stable")) return "等稳";
-        if (name.equals("scroll")) return "滚动";
-        if (name.equals("paste")) return "粘贴";
-        if (name.equals("scroll_to_text")) return "找字";
-        if (name.equals("do_chain")) return "连做";
-        if (name.equals("windows")) return "窗口";
-        if (name.equals("clip")) return "剪贴";
-        if (name.equals("texts")) return "全屏";
-        return "动作";
-    }
     /** 气泡第一行：`shell—中文功能`；认不出的一律 `shell—执行命令`（回退，不报错）。 */
     public static String shellAction(String cmd) {
         String f = shellWord(cmd);
-        return "shell—" + (f.length() == 0 ? "执行命令" : f);
+        return "shell—" + (f.length() == 0 ? Words.TT_SH_EXEC : shellName(f));
+    }
+
+    /** shell 功能词（中文是逻辑键，通知图标也按它判）→ 当前语言的说法；认不出就原样。 */
+    static String shellName(String zh) {
+        if (zh == null) return "";
+        switch (zh) {
+            case "读取文件": return Words.TT_SH_READ;
+            case "查找内容": return Words.TT_SH_GREP;
+            case "查看空间": return Words.TT_SH_SPACE;
+            case "修改文件": return Words.TT_SH_WRITE;
+            case "操作应用": return Words.TT_SH_APP;
+            case "管理应用": return Words.TT_SH_PKG;
+            case "调用系统": return Words.TT_SH_SYS;
+            case "修改设置": return Words.TT_SH_SET;
+            case "读取系统状态": return Words.TT_SH_STAT;
+            case "读取日志": return Words.TT_SH_LOG;
+            case "读取系统属性": return Words.TT_SH_PROP;
+            case "查看进程": return Words.TT_SH_PS;
+            case "结束进程": return Words.TT_SH_KILL;
+            case "网络请求": return Words.TT_SH_NET;
+            case "运行脚本": return Words.TT_SH_RUN;
+            case "等待": return Words.TT_SH_WAIT;
+            case "读取时间": return Words.TT_SH_TIME;
+            case "解包": return Words.TT_SH_UNZIP;
+            case "计算校验": return Words.TT_SH_HASH;
+            case "执行命令": return Words.TT_SH_EXEC;
+        }
+        return zh;
     }
 
 
-    /** ★128（2026-10-22）：原子岛胶囊专用——照抄气泡的判定（同一个 shellWord／同一张 SH 表），但压到 4 字以内。
-     *  实测 vivo 短胶囊能容 4 个汉字（岛宽约 576px＝屏宽 40%，仍在短胶囊档）。
-     *  气泡那边继续用完整文案（shellAction），两边语义一致，只是长度不同。 */
-    public static String shellCap(String cmd) {
-        String f = shellWord(cmd);
-        if (f.length() == 0) return "命令";   // 兜底：认不出时退回工具短名，跟以前一样
-        if (f.equals("读取系统状态") || f.equals("读取系统属性")) return "读取系统";   // 5 字压到 4
-        return f.length() > 4 ? f.substring(0, 4) : f;
-    }
     /** 第一个能映射的词：跳过 cd／export／env／true／set／sudo／su／nohup 与变量赋值、选项、路径前缀。 */
     static String shellWord(String cmd) {
         if (cmd == null) return "";

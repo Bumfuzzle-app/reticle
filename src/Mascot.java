@@ -203,7 +203,7 @@ public class Mascot {
     private float mLastScrollY = 0f;
 
     private boolean bubNeedTouch = false;     // 气泡内容超出可视高 ⇒ 要能滚（可触摸）；不超 ⇒ 整窗不接收触摸
-    private long quietUntil = 0L;             // 拖动收起后的静默期（60 秒）：普通调用不弹，notify 与失败照冒
+    private long quietUntil = 0L;             // 拖动收起后的静默期（5 秒）：普通调用不弹，notify 与失败照冒
     private float bubDragX0, bubDragY0;
     private boolean bubDragging = false;
     private boolean badgeOn = false;
@@ -326,7 +326,7 @@ public class Mascot {
         try { c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(K_HIDE_PKGS, v == null ? DEF_HIDE_PKGS : v.trim()).apply(); } catch (Throwable t) { }
     }
 
-    static String hideModeName(int v) { return (v >= 0 && v < HIDE_MODE_NAMES.length) ? HIDE_MODE_NAMES[v] : HIDE_MODE_NAMES[0]; }
+    static String hideModeName(int v) { return (v >= 0 && v < Words.CF_HIDE_MODE.length) ? Words.CF_HIDE_MODE[v] : Words.CF_HIDE_MODE[0]; }
 
     // ───────────── ★87 极简模式：偏好（配置页与运行期共用） ─────────────
     public static boolean minimal(Context c) {
@@ -860,10 +860,10 @@ public class Mascot {
             if (a == null) a = new JSONObject();
             final String rep = a.optString("report", "");
             final String talk = ToolTags.line(name, a);
+            final String failName = ToolTags.verb(name, a);
             final boolean bad = looksBad(resp);
             final String badTail = bad ? tailText(resp) : "";
-            final String zh = Words.toolZh(name);
-            final String mline = "shell".equals(name) ? ToolTags.line(name, a) : ((zh == null || zh.length() == 0) ? name : name + " " + zh);   // ★89.9 shell 说人话
+            final String mline = talk;   // 与常规气泡同一套显示名（按 action 细化）
             final boolean timesUp = resp != null && (resp.indexOf("timeout=1") >= 0 || resp.indexOf("超时") >= 0);
             final boolean isNotify = name.equals("notify");
             String nRaw = a.optString("content", "");
@@ -874,7 +874,7 @@ public class Mascot {
             m.ui.post(new Runnable() {
                 public void run() {
                     if (m.minMode) {
-                        // ★87 极简：只有「工具名 中文名」＋三种状态，不跟命令、不跟退出码、不跟返回内容
+                        // ★87 极简：只有「显示名」＋三种状态，不跟命令、不跟退出码、不跟返回内容
                         String st = bad ? (timesUp ? Words.MS_MIN_TIMEOUT : Words.MS_MIN_FAIL) : "";   // ★89.9：成功只剩第一行（不显示"已返回"）
                         boolean quiet = System.currentTimeMillis() < m.quietUntil;
                         if (quiet && !bad && !isNotify) { m.note("静默期不冒泡（极简）：" + name); return; }
@@ -893,7 +893,7 @@ public class Mascot {
                         return;
                     }
 
-                    if (bad) { m.say("⚠ " + ToolTags.label(name) + " 没成：" + badTail, M_FAIL, false); return; }   // ★70 A 线：失败优先于汇报，不许被 report 盖掉
+                    if (bad) { m.say("⚠ " + failName + " 没成：" + badTail, M_FAIL, false); return; }   // ★70 A 线：失败优先于汇报，不许被 report 盖掉
                     if (rep != null && rep.length() > 0) { m.say(rep, M_REPORT, false); return; }
                     m.say(talk, M_NORMAL, false);
                 }
@@ -1547,20 +1547,20 @@ public class Mascot {
         } catch (Throwable t) { noteFail("applyBubTouch", t); }
     }
 
-    /** ★87：按住气泡往边滑（或点白条）⇒ 收起气泡，并静默 60 秒：
+    /** ★87：按住气泡往边滑（或点白条）⇒ 收起气泡，并静默 5 秒：
      *  普通工具调用不再弹、notify 照弹、失败照冒；期间白条照旧可点，安静期不出任何提示。 */
     private void collapseBubbleByGesture() {
         quietStart("收起（往边滑／点白条）");
     }
 
-    /** ★88.6：所有「收起」入口（点白条／划框／点框）走同一套——收起 ＋ 进 60 秒静默：
+    /** ★88.6：所有「收起」入口（点白条／划框／点框）走同一套——收起 ＋ 进 5 秒静默：
      *  普通调用不弹、notify 照弹、失败照冒；静默期白条照旧可点。 */
     private void quietStart(String why) {
         try {
             hideBubble(why);
-            quietUntil = System.currentTimeMillis() + 60000L;
-            note("静默 60 秒开始（" + why + "）：普通调用不弹／notify 与失败照冒");
-            ui.postDelayed(new Runnable() { public void run() { note("静默 60 秒结束，恢复正常冒泡"); } }, 60000L);
+            quietUntil = System.currentTimeMillis() + 5000L;
+            note("静默 5 秒开始（" + why + "）：普通调用不弹／notify 与失败照冒");
+            ui.postDelayed(new Runnable() { public void run() { note("静默 5 秒结束，恢复正常冒泡"); } }, 5000L);
         } catch (Throwable t) { noteFail("quietStart", t); }
     }
 
@@ -2360,7 +2360,7 @@ public class Mascot {
                         return true;
                     }
                     if (barPressAnim != null) { try { barPressAnim.cancel(); } catch (Throwable t) { } barPressAnim = null; }
-                    if (morphShown()) {   // 框在屏：点＝收起＋进 60 秒静默（88.9 口径不动）
+                    if (morphShown()) {   // 框在屏：点＝收起＋进 5 秒静默（88.9 口径不动）
                         barBoost(0f, 100, "bar 点白条 ⇒ 变粗收回（框开着）");
                         quietStart("点白条收起");
                         releaseVt();
@@ -2910,7 +2910,7 @@ public class Mascot {
     }
 
     private static boolean touchy(String n) {
-        return n.equals("tap") || n.equals("swipe") || n.equals("longpress") || n.equals("tap_text")
+        return n.equals("act") || n.equals("tap") || n.equals("swipe") || n.equals("longpress") || n.equals("tap_text")
             || n.equals("scroll") || n.equals("do_chain") || n.equals("key") || n.equals("input")
             || n.equals("paste") || n.equals("scroll_to_text");
     }

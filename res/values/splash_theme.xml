@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 开屏页（实验）：启动窗口底色跟着系统深浅走，只能近似"7-18 点浅色"这条规则 -->
+    <color name="splash_bg">#FFFFFFFF</color>
+    <style name="Theme.Reticle.Splash" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="android:windowBackground">@color/splash_bg</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>

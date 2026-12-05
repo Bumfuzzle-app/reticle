@@ -151,6 +151,10 @@ public class AppPickActivity extends AppCompatActivity {
         search = new EditText(this);
         search.setSingleLine(true);
         search.setHint(Words.AP_SEARCH);
+        search.setBackground(new Ui.ChipBg(this, 999));
+        search.setTextColor(Ui.ink(this));
+        search.setHintTextColor(Ui.ink3(this));
+        search.setPadding(dp(18), dp(11), dp(18), dp(11));
         col.addView(search);
         search.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
@@ -174,8 +178,10 @@ public class AppPickActivity extends AppCompatActivity {
         list = new ListView(this);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, 0, 1f);
         list.setLayoutParams(lp);
+        Ui.fade(list, 80);
         adapter = new ItemAdapter();
         list.setAdapter(adapter);
+        try { list.setDivider(new android.graphics.drawable.ColorDrawable(0x00000000)); list.setDividerHeight(dp(10)); } catch (Throwable th) { }
         col.addView(list);
 
         empty = new TextView(this);
@@ -188,15 +194,18 @@ public class AppPickActivity extends AppCompatActivity {
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setPadding(0, dp(10), 0, 0);
         MaterialButton mb = new MaterialButton(this);
+        Ui.pill(mb, true);
         mb.setText(Words.AP_MANUAL);
         mb.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { askManual(); } });
         bar.addView(mb, new LinearLayout.LayoutParams(0, -2, 1f));
         MaterialButton done = new MaterialButton(this);
+        Ui.pill(done, true);
         done.setText(Words.AP_DONE);
         done.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { finish(); } });
         bar.addView(done, new LinearLayout.LayoutParams(0, -2, 1f));
         col.addView(bar);
 
+        Ui.paint(col);
         setContentView(col);
     }
 
@@ -409,6 +418,8 @@ public class AppPickActivity extends AppCompatActivity {
                 row.setGravity(Gravity.CENTER_VERTICAL);
                 row.setPadding(0, dp(8), 0, dp(8));
                 row.setTag("row");
+                row.setPadding(dp(18), dp(13), dp(18), dp(13));
+                row.setBackground(new Ui.ChipBg(AppPickActivity.this, 20));
             } else { row = (LinearLayout) cv; }
             row.removeAllViews();
             final Item it = shown.get(pos);

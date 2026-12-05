@@ -8,4 +8,13 @@
     <color name="ic_launcher_background_2">#FFFFFF</color>   <!-- ★134：统一白底，黑环才看得见 -->
     <color name="ic_launcher_background_3">#FFFFFF</color>
     <color name="ic_launcher_background_4">#FFFFFF</color>
+    <!-- 品牌色：全套统一成琥珀，浅色深色各一档（2026-11-11） -->
+    <color name="brand_l">#FFB97413</color>
+    <color name="brand_on_l">#FFFFFFFF</color>
+    <color name="brand_cont_l">#29B97413</color>
+    <color name="brand_oncont_l">#FF8A5406</color>
+    <color name="brand_d">#FFE3A657</color>
+    <color name="brand_on_d">#FF1A1206</color>
+    <color name="brand_cont_d">#2EE3A657</color>
+    <color name="brand_oncont_d">#FFF2C27A</color>
 </resources>

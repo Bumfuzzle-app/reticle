@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 开屏用的空图标：Android 12+ 的系统启动画面默认会画应用图标，这里换成全透明，
+     让点击到 R 出现之间只剩一层底色，不闪图标也不留图标消失后的空档。 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#00000000" />
+</shape>

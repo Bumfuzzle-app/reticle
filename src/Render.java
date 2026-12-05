@@ -35,8 +35,54 @@ public class Render {
         if (PdfMake.Theme.of(theme) == null)
             return "主题只认 default / poster / invoice（现在是 " + theme + "）";
 
+        // crop：PNG 裁切。none 不裁（默认）／auto 四边扫背景色／x,y,w,h 按物理像素裁一块
+        // 校验放在这里，Activity 只执行；范围校验要等出图后拿到实际尺寸，在 finishShot 里
+        String crop = a.optString("crop", "").trim().toLowerCase(Locale.ROOT);
+        if (crop.length() == 0) crop = "none";
+        int[] cropBox = null;
+        boolean cropAuto = false;
+        if (!crop.equals("none")) {
+            if (!format.equals("png"))
+                return "裁切参数有误：crop 只对 format=png 生效，现在是 " + format;
+            if (crop.equals("auto")) {
+                cropAuto = true;
+            } else {
+                String[] pp = crop.split(",");
+                if (pp.length != 4)
+                    return "裁切参数有误：crop 写 auto，或 x,y,w,h 四个整数，现在是 " + crop;
+                cropBox = new int[4];
+                for (int k = 0; k < 4; k++) {
+                    try {
+                        cropBox[k] = Integer.parseInt(pp[k].trim());
+                    } catch (Throwable t) {
+                        return "裁切参数有误：crop 第 " + (k + 1) + " 个不是整数，现在是 " + pp[k].trim();
+                    }
+                    if (cropBox[k] < 0)
+                        return "裁切参数有误：crop 的四个数不能为负，现在是 " + crop;
+                }
+                if (cropBox[2] <= 0 || cropBox[3] <= 0)
+                    return "裁切参数有误：crop 的宽和高要大于 0，现在是 " + crop;
+            }
+        }
+
+        // style：PDF 版式逐项覆盖，键名见 PdfMake.Theme.apply。写成 JSON 字符串也收，省得模型把对象写成串
+        JSONObject style = null;
+        Object rawStyle = a.opt("style");
+        if (rawStyle instanceof JSONObject) {
+            style = (JSONObject) rawStyle;
+        } else if (rawStyle instanceof String) {
+            String ss = ((String) rawStyle).trim();
+            if (ss.length() > 0) {
+                try { style = new JSONObject(ss); }
+                catch (Throwable t) { return "风格参数有误：style 不是合法的 JSON 对象，" + ss; }
+            }
+        }
+        boolean hasStyle = style != null && style.length() > 0;
+
         if (md.length() == 0 && html.length() == 0)
             return "缺内容：md（Markdown 原文）和 html（完整页面）至少给一个";
+        if (hasStyle && !format.equals("pdf"))
+            return "风格参数有误：style 只对 format=pdf 生效，png 的版式请换 CSS 主题，html 原样落盘";
         if (width < 120) width = 794;
         if (width > 2000) width = 2000;
         if (scale < 1) scale = 2;
@@ -72,7 +118,7 @@ public class Render {
                 return "format=pdf 只吃 md（Markdown）；html 请先自己转成 md，或改用 format=png 出图";
             File f = new File(outDir, base + ".pdf");
             lastRel = null;
-            String err = PdfMake.build(ctx, md, width, f, theme);
+            String err = PdfMake.build(ctx, md, width, f, theme, style);
             long ms = System.currentTimeMillis() - t0;
             if (err != null) return "生成 PDF 失败：" + err;
             StringBuilder sb = new StringBuilder();
@@ -81,8 +127,13 @@ public class Render {
             sb.append("页数：").append(PdfMake.lastPages)
               .append("（A4 竖版，").append(Math.round(width * 0.75f)).append("×842 pt）\n");
             sb.append("大小：").append(f.length() / 1024).append(" KB\n");
-            sb.append("主题：").append(PdfMake.lastTheme).append("\n");
+            sb.append("主题：").append(PdfMake.lastTheme);
+            if (PdfMake.lastStyleKeys > 0)
+                sb.append(" ＋ style ").append(PdfMake.lastStyleKeys).append(" 项");
+            sb.append("\n");
             sb.append("字体：").append(PdfMake.lastFont).append("\n");
+            sb.append("粗体：").append(PdfMake.lastBold).append("\n");
+            sb.append(Fonts.installedLine(ctx)).append("\n");
             if (PdfMake.lastLinks > 0)
                 sb.append("链接：").append(PdfMake.lastLinks).append(" 个（可点击）\n");
             sb.append("耗时：").append(ms).append(" ms");
@@ -95,17 +146,27 @@ public class Render {
 
         File png = new File(outDir, base + ".png");
         lastRel = "out/" + base + ".png";
-        String err = RenderActivity.render(ctx, md, html, width, scale, png.getAbsolutePath(), theme);
+        String err = RenderActivity.render(ctx, md, html, width, scale, png.getAbsolutePath(), theme, cropBox, cropAuto);
         long ms = System.currentTimeMillis() - t0;
-        if (err != null) return err.startsWith("渲染窗口没起来") ? err : ("渲染失败：" + err);
+        if (err != null) {
+            if (err.startsWith("渲染窗口没起来") || err.startsWith("裁切")) return err;
+            return "渲染失败：" + err;
+        }
         if (!png.exists()) return "渲染失败：没有产出文件";
 
         StringBuilder sb = new StringBuilder();
         sb.append("已渲染 PNG\n");
         sb.append("路径：").append(png.getAbsolutePath()).append("\n");
         sb.append("主题：").append(theme).append("\n");
-        sb.append("尺寸：").append(RenderActivity.sOutW).append("×").append(RenderActivity.sOutH)
-          .append("（").append(width).append(" CSS px × scale ").append(scale).append("）\n");
+        sb.append("尺寸：").append(RenderActivity.sOutW).append("×").append(RenderActivity.sOutH);
+        boolean cut = RenderActivity.sFromW > 0
+                && (RenderActivity.sFromW != RenderActivity.sOutW || RenderActivity.sFromH != RenderActivity.sOutH);
+        if (cut)
+            sb.append("（裁切自 ").append(RenderActivity.sFromW).append("×").append(RenderActivity.sFromH)
+              .append("，crop=").append(crop).append("）");
+        else
+            sb.append("（").append(width).append(" CSS px × scale ").append(scale).append("）");
+        sb.append("\n");
         sb.append("大小：").append(png.length() / 1024).append(" KB\n");
         sb.append("耗时：").append(ms).append(" ms");
         if (RenderActivity.sNote != null) sb.append("\n提示：").append(RenderActivity.sNote);

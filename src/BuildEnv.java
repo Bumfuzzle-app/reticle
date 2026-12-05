@@ -91,19 +91,19 @@ public class BuildEnv {
     }
 
     public static String dexState() {
-        if (DEX_PCT >= 101) return "已就绪";
-        if (DEX_PCT >= 0) return "下载中 " + DEX_PCT + "%";
-        return DEX_MSG.length() > 0 ? DEX_MSG : "未下载";
+        if (DEX_PCT >= 101) return Words.BE_READY;
+        if (DEX_PCT >= 0) return String.format(Words.BE_DOWNLOADING, DEX_PCT);
+        return DEX_MSG.length() > 0 ? DEX_MSG : Words.BE_NONE;
     }
 
     /** 后台下载（界面点按钮用；工具调用有 60 秒上限，绝不能同步等）。 */
     public static void fetchDexAsync(final Context c) {
         if (DEX_PCT >= 0 && DEX_PCT < 101) return;
-        DEX_PCT = 0; DEX_MSG = "开始下载";
+        DEX_PCT = 0; DEX_MSG = Words.BE_START;
         new Thread(new Runnable() {
             public void run() {
                 String err = fetchDex(c.getApplicationContext());
-                DEX_MSG = err == null ? "下载完成" : err;
+                DEX_MSG = err == null ? Words.BE_DONE : err;
                 DEX_PCT = err == null ? 101 : -1;
             }
         }).start();
@@ -391,7 +391,7 @@ public class BuildEnv {
         return new Progress() {
             private String last = "";
             public void on(int pct, String line) {
-                try { Notifier.promoted(c, NID, "构建环境", line, pct); } catch (Throwable t) { }
+                try { Notifier.promoted(c, Words.BE_TITLE, line, pct); } catch (Throwable t) { }
                 if (line == null || line.equals(last)) return;   // 气泡不刷同一条
                 last = line;
                 try { Mascot.bubble("⚒ 环境 · " + line); } catch (Throwable t) { }
@@ -401,7 +401,7 @@ public class BuildEnv {
 
     /** 收尾：成功留一条普通通知（可以从通知栏划掉），失败留红色内容。 */
     public static void notifyDone(Context c, String line, boolean bad) {
-        try { Notifier.send(c, NID, bad ? "构建环境 · 没成" : "构建环境 · 完成", line, false); } catch (Throwable t) { }
+        try { Notifier.send(c, NID, bad ? Words.BE_BAD_T : Words.BE_OK_T, line, false); } catch (Throwable t) { }
         try { Mascot.bubble((bad ? "⚠ " : "✓ ") + "环境 · " + line); } catch (Throwable t) { }
     }
 }

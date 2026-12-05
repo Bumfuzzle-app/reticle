@@ -82,6 +82,7 @@ public class Downloader {
         long endMs = 0;
         long ntMs = 0;
         long ntBytes = 0;
+        DlNotif.S nt = null;   // 12-03：这条任务的下载通知
         String state = "queued";   // queued / running / done / error
         boolean unzip = false;
         boolean force = false;
@@ -129,17 +130,18 @@ public class Downloader {
             }
 
             boolean syncable = (p.size < 0) || (p.size <= SYNC_MAX_BYTES);
+            Task t = newTask(urlS, dir, name, headers, wantSha, unzip, force, p.size, p.range);
+            // 12-03：不管同步还是后台、多小的文件，起手先亮一条自己的下载通知（每个任务一个编号）
+            t.nt = DlNotif.begin(ctx, DlNotif.fileId(), t.name, p.size, pretty(t.targetPath));
             if (syncable) {
-                Task t = newTask(urlS, dir, name, headers, wantSha, unzip, force, p.size, p.range);
                 long capBytes = (p.size < 0) ? UNKNOWN_SYNC_BYTES : SYNC_MAX_BYTES;
                 long capMs = (p.size < 0) ? UNKNOWN_SYNC_MS : SYNC_MAX_MS;
                 String res = pump(ctx, t, capBytes, capMs, false);
                 if (res != null) return res;                       // 下完（或明确失败）
                 long have = t.done;                                 // 被限时/限字节打断 → 转后台续传
                 startBackground(ctx, t);
-                return String.format(Locale.ROOT, Words.RP_DL_TO_BG_FMT, human(have), t.id);
+                return String.format(Locale.ROOT, Words.RP_DL_TO_BG_FMT, human(have), t.id, t.id);
             }
-            Task t = newTask(urlS, dir, name, headers, wantSha, unzip, force, p.size, p.range);
             startBackground(ctx, t);
             return String.format(Locale.ROOT, Words.RP_DL_START_FMT, t.id, human(p.size), t.id);
         } catch (Throwable ex) {
@@ -198,6 +200,7 @@ public class Downloader {
         try {
             File h = Home.get(ctx);
             if (h != null) roots.add(h.getAbsolutePath() + "/dl");
+            if (h != null) roots.add(h.getAbsolutePath() + "/fonts");
         } catch (Throwable t) { }
         for (int i = 0; i < roots.size(); i++) {
             String r = roots.get(i);
@@ -474,7 +477,7 @@ public class Downloader {
             long now0 = System.currentTimeMillis();
             if (t.startMs == 0) t.startMs = now0;
             t.done = have;
-            if (bg) notifyProgress(ctx, t, true);
+            notifyProgress(ctx, t, true);
             fo = new FileOutputStream(part, have > 0);
             in = c.getInputStream();
             byte[] buf = new byte[65536];
@@ -486,7 +489,7 @@ public class Downloader {
                 have += r;
                 t.done = have;
                 long now = System.currentTimeMillis();
-                if (bg && (now - lastTick) >= 900) {
+                if ((now - lastTick) >= 900) {
                     lastTick = now;
                     notifyProgress(ctx, t, false);
                 }
@@ -550,11 +553,11 @@ public class Downloader {
                 t.state = "error";
                 t.err = String.format(Locale.ROOT, Words.RP_DL_SHA_BAD_FMT, sha, t.wantSha);
                 if (!bg) LAST_FAIL = true;
-                if (bg) notifyEnd(ctx, t, false);
+                notifyEnd(ctx, t, false);
                 return String.format(Locale.ROOT, Words.RP_DL_SHA_BAD_LINE_FMT,
                         pretty(target.getAbsolutePath()), human(have), secs, sha, t.wantSha);
             }
-            if (bg) notifyEnd(ctx, t, true);
+            notifyEnd(ctx, t, true);
             StringBuilder sb = new StringBuilder();
             sb.append(String.format(Locale.ROOT, Words.RP_DL_OK_FMT, human(have), new File(t.dir).getName(), pretty(target.getAbsolutePath()), sha, secs));
             sb.append("\n").append(t.wantSha.length() > 0 ? Words.RP_DL_SHA_OK : Words.RP_DL_SHA_UNCHECKED);
@@ -569,7 +572,7 @@ public class Downloader {
         t.state = "error";
         t.err = why;
         t.endMs = System.currentTimeMillis();
-        if (bg) notifyEnd(ctx, t, false);
+        notifyEnd(ctx, t, false);
         if (!bg) LAST_FAIL = true;
         return String.format(Locale.ROOT, Words.RP_DL_ERR_FMT, why);
     }
@@ -589,34 +592,14 @@ public class Downloader {
 
     // ══════════ 通知栏（实况进度） ══════════
 
+    /** 12-03：进度与收尾都交给 DlNotif（独立通知、900 毫秒节流、速度与 ETA 在那边算）。 */
     private static void notifyProgress(Context ctx, Task t, boolean force) {
-        try {
-            long now = System.currentTimeMillis();
-            if (!force && t.ntMs > 0 && (now - t.ntMs) < 900) return;
-            long dBytes = t.done - t.ntBytes;
-            long dMs = t.ntMs > 0 ? (now - t.ntMs) : 0;
-            String speed = Words.DL_NT_SPEED_UNKNOWN;
-            if (dMs > 200 && dBytes > 0) speed = human((long) (dBytes * 1000.0 / dMs)) + "/s";
-            t.ntMs = now;
-            t.ntBytes = t.done;
-            int pct = 0;
-            if (t.total > 0) pct = (int) Math.min(100L, t.done * 100L / t.total);
-            String line = (t.total > 0)
-                    ? String.format(Locale.ROOT, Words.DL_NT_LINE_FMT, human(t.done), human(t.total), pct, speed)
-                    : String.format(Locale.ROOT, Words.DL_NT_LINE_NOSIZE_FMT, human(t.done), speed);
-            Notifier.promoted(ctx, DID, cut(Words.DL_NT_TITLE + t.name, 40), line, pct);
-        } catch (Throwable x) { }
+        DlNotif.tick(ctx, t.nt, t.done, t.total, null);
     }
 
     private static void notifyEnd(Context ctx, Task t, boolean ok) {
-        try {
-            if (ok) {
-                Notifier.send(ctx, DID, cut(Words.DL_NT_DONE_T + t.name, 40),
-                        cut(human(t.done) + " · " + pretty(t.targetPath), 90), false);
-            } else {
-                Notifier.send(ctx, DID, cut(Words.DL_NT_FAIL_T + t.name, 40), cut(t.err, 90), false);
-            }
-        } catch (Throwable x) { }
+        try { Notifier.touchIdle(ctx); } catch (Throwable t2) { }   // 下载收尾，岛别停在最后一帧
+        DlNotif.end(ctx, t.nt, ok, ok ? "" : t.err);
     }
 
     // ══════════ 顺带解包（只在 unzip=1 时做；防 zip slip） ══════════

@@ -60,7 +60,7 @@ public class BuildRunner {
             sb.append("工程就绪：").append(proj.getAbsolutePath()).append("\n");
             sb.append("应用名 ").append(nm).append("；包名 ").append(pk).append("\n");
             sb.append("文件：AndroidManifest.xml ／ res/values/strings.xml ／ src/").append(dir).append("/MainActivity.java\n");
-            sb.append("下一步：build action=start 出包（1~3 分钟）→ build action=status 看进度 → build action=install 装到手机。\n");
+            sb.append("下一步：build action=start 出包（1~3 分钟）→ build action=status 看进度 → install 工具装到手机（apk 或 dir 指到产物）。\n");
             sb.append("改界面＝改 MainActivity.java；改应用名＝改 strings.xml 的 app_name。\n");
             return sb.toString();
         } catch (Throwable t) { return "！摊工程失败：" + t; }
@@ -388,10 +388,55 @@ public class BuildRunner {
     }
 
     /** 装包：默认走系统安装器（必须用户亲手确认）；INSTALL_MODE=shell 才直装。装前发通知。 */
-    public static String install(Context c) {
-        File[] a = apks(c);
-        if (a == null || a.length == 0) return "产物目录里还没有 apk。\n先 build action=start 出包。";
-        File apk = a[0];
+    /** 读 apk 里的版本，读不到回 null。 */
+    private static String apkVer(Context c, File apk) {
+        try {
+            android.content.pm.PackageInfo pi = c.getPackageManager()
+                .getPackageArchiveInfo(apk.getAbsolutePath(), 0);
+            return pi == null ? null : pi.versionName + "／" + pi.versionCode;
+        } catch (Throwable t) { return null; }
+    }
+
+    /** 读手机上当前装的自己。 */
+    private static String selfVer(Context c) {
+        try {
+            android.content.pm.PackageInfo pi = c.getPackageManager()
+                .getPackageInfo(c.getPackageName(), 0);
+            return pi == null ? null : pi.versionName + "／" + pi.versionCode;
+        } catch (Throwable t) { return null; }
+    }
+
+    public static String install(Context c) { return installR(c, "", "").text; }
+
+    /** install 工具的结果：ok 只表示这次调用没出错，装没装上看 text 里的时间戳。 */
+    public static final class Inst {
+        public boolean ok = true;
+        public String text = "";
+    }
+
+    /** 装包。apk 显式指定优先，其次按 dir 找该工程 Gradle 产物，最后比两条链谁新。 */
+    public static Inst installR(Context c, String apkPath, String dir) {
+        Inst r = new Inst();
+        File apk = pickApk(c, apkPath, dir);
+        if (apk == null) { r.ok = false; r.text = Words.RP_INST_NONE; return r; }
+        String apkPkg = apkPkg(c, apk);
+        String pkg = apkPkg == null ? c.getPackageName() : apkPkg;
+        String tv = apkVer(c, apk);
+        boolean self = pkg.equals(c.getPackageName());
+        String head;
+        if (self) {
+            String cv = selfVer(c);
+            head = String.format(java.util.Locale.ROOT, Words.RP_INST_HEAD,
+                    tv == null ? Words.RP_INST_UNKNOWN : tv,
+                    cv == null ? Words.RP_INST_UNKNOWN : cv);
+        } else {
+            String cv = pkgVer(c, pkg);
+            head = String.format(java.util.Locale.ROOT, Words.RP_INST_HEAD_OTHER,
+                    pkg, tv == null ? Words.RP_INST_UNKNOWN : tv,
+                    cv == null ? Words.RP_INST_NOTINST : cv);
+        }
+        head += String.format(java.util.Locale.ROOT, Words.RP_INST_FROM, apk.getName(), mb(apk));
+        long before = lastUpd(c, pkg);
         File dl = new File(Home.get(c), "dl");
         if (!dl.isDirectory()) dl.mkdirs();
         String _safe = apk.getName().replaceAll("[^A-Za-z0-9._-]", "_");
@@ -408,28 +453,131 @@ public class BuildRunner {
                 try { in.close(); } catch (Throwable t) { }
                 try { fo.close(); } catch (Throwable t) { }
             }
-        } catch (Throwable t) { return "复制安装包到 dl 失败。\n" + dst.getAbsolutePath(); }
+        } catch (Throwable t) { r.ok = false; r.text = "复制安装包到 dl 失败。\n" + dst.getAbsolutePath(); return r; }
         String mode = conf(c, "INSTALL_MODE");
-        if (mode.length() == 0) mode = "intent";
+        if (mode.length() == 0) mode = "1".equals(conf(c, "ALLOW_SHELL_INSTALL")) ? "shell" : "intent";
         try { Notifier.send(c, 13, Words.RP_INST_NOTE_T, String.format(java.util.Locale.ROOT, Words.RP_INST_NOTE_C, apk.getName()), false); } catch (Throwable t) { }
         if ("shell".equalsIgnoreCase(mode)) {
             String tmp = "/data/local/tmp/" + _safe;
-            String so = shx("cp " + dst.getAbsolutePath() + " " + tmp + " && pm install -r -t --user 0 " + tmp);
-            if (so != null && so.indexOf("Success") >= 0) return Words.RP_INST_SHELL_OK + apk.getName() + Words.RP_INST_SHELL_TAIL;
+            String so = shx("cp " + dst.getAbsolutePath() + " " + tmp + " && pm install -r -t -i " + c.getPackageName() + " --user 0 " + tmp);
+            if (so != null && so.indexOf("Success") >= 0) {
+                long after = lastUpd(c, pkg);
+                String nv = self ? selfVer(c) : pkgVer(c, pkg);
+                StringBuilder sb = new StringBuilder(head);
+                sb.append(Words.RP_INST_SHELL_OK).append(apk.getName());
+                sb.append(self ? Words.RP_INST_SHELL_TAIL : Words.RP_INST_SHELL_TAIL_OTHER);
+                sb.append("\n");
+                if (after > 0 && after != before) {
+                    String t0 = before > 0 ? ts(before) : Words.RP_INST_NEVER;
+                    sb.append(String.format(java.util.Locale.ROOT, Words.RP_INST_STAMP,
+                            pkg, t0, ts(after), nv == null ? Words.RP_INST_UNKNOWN : nv));
+                } else {
+                    r.ok = false;
+                    sb.append(String.format(java.util.Locale.ROOT, Words.RP_INST_NOCHANGE,
+                            before > 0 ? ts(before) : Words.RP_INST_NEVER));
+                }
+                r.text = sb.toString();
+                return r;
+            }
         }
-        String r = UpdateCheck.install(c, dst);
-        boolean launched = (r == null) && installerVisible(1500);
-        if (!launched) {
-            try { shx("am start -n " + c.getPackageName() + "/.MainActivity"); } catch (Throwable t) { }
-            try { Thread.sleep(300); } catch (Throwable t) { }
-            String r2 = UpdateCheck.install(c, dst);
-            if (r2 == null) r = null; else if (r == null) r = r2;
-        }
-        if (r != null) return r + diag(c, dst);
-        return Words.RP_INST_FALLBACK;
+        String rr = UpdateCheck.install(c, dst);
+        if (rr != null) { r.text = head + rr + diag(c, dst); return r; }
+        r.text = head + Words.RP_INST_FALLBACK;
+        return r;
     }
 
-    /** 系统安装器是否已在最前（判断后台拉起是否被 BAL 拦掉）。 */
+    /** 某个包上次被装是什么时候，毫秒；没装过回 -1。判装没装成只认这个，不认截图也不认回执文案。 */
+    private static long lastUpd(Context c, String pkg) {
+        try {
+            android.content.pm.PackageInfo pi = c.getPackageManager().getPackageInfo(pkg, 0);
+            return pi == null ? -1L : pi.lastUpdateTime;
+        } catch (Throwable t) { return -1L; }
+    }
+
+    private static String ts(long ms) {
+        return new java.text.SimpleDateFormat("MM-dd HH:mm:ss", java.util.Locale.ROOT).format(new java.util.Date(ms));
+    }
+
+    /** 挑要装的包：显式路径，其次该工程 Gradle 产物，最后手工链 out 与 Gradle 结果比 mtime。 */
+    static File pickApk(Context c, String apkPath, String dir) {
+        if (apkPath != null && apkPath.trim().length() > 0) {
+            File f = new File(apkPath.trim());
+            return (f.isFile() && f.getName().endsWith(".apk")) ? f : null;
+        }
+        if (dir != null && dir.trim().length() > 0) {
+            File d = new File(dir.trim());
+            if (d.isDirectory()) { File f2 = apkIn(d); if (f2 != null) return f2; }
+        }
+        File best = null;
+        long bt = 0L;
+        File g = gradleLastApk();
+        if (g != null) { best = g; bt = g.lastModified(); }
+        File[] a = apks(c);
+        if (a != null && a.length > 0 && a[0].lastModified() > bt) best = a[0];
+        return best;
+    }
+
+    /** 最近一次 bin/run 的产物：读 /data/local/tmp/reticle/log/run.state 第七段。读不到回 null。
+     *  2026-12-03 起 GradleBuild 已删，这条是它 apkFile() 的替代。 */
+    static File gradleLastApk() {
+        try {
+            Chain.Res r = Chain.sh("cat " + Chain.q(Chain.TMP + "/log/run.state") + " 2>/dev/null", 8000L);
+            String s = r.out == null ? "" : r.out.trim();
+            if (s.length() == 0) return null;
+            String[] f = s.split("\\|");
+            if (f.length < 7) return null;
+            String ap = f[6].trim();
+            if (ap.length() == 0) return null;
+            File x = new File(ap);
+            return x.isFile() ? x : null;
+        } catch (Throwable t) { return null; }
+    }
+
+    /** 在工程目录里找 Gradle 产物，<模块>/build/outputs/apk/<变体>/*.apk，取最新。 */
+    static File apkIn(File d) {
+        File best = null;
+        long bt = 0L;
+        java.util.ArrayList<File> roots = new java.util.ArrayList<File>();
+        roots.add(d);
+        File[] ms = d.listFiles();
+        if (ms != null) for (int i = 0; i < ms.length; i++) roots.add(ms[i]);
+        for (int i = 0; i < roots.size(); i++) {
+            File[] vs = new File(roots.get(i), "build/outputs/apk").listFiles();
+            if (vs == null) continue;
+            for (int j = 0; j < vs.length; j++) {
+                File[] fs = vs[j].listFiles();
+                if (fs == null) continue;
+                for (int k = 0; k < fs.length; k++) {
+                    if (!fs[k].getName().endsWith(".apk")) continue;
+                    if (fs[k].lastModified() > bt) { bt = fs[k].lastModified(); best = fs[k]; }
+                }
+            }
+        }
+        return best;
+    }
+
+    /** 读包里声明的包名，读不到回 null。 */
+    private static String apkPkg(Context c, File apk) {
+        try {
+            android.content.pm.PackageInfo pi = c.getPackageManager().getPackageArchiveInfo(apk.getAbsolutePath(), 0);
+            return pi == null ? null : pi.packageName;
+        } catch (Throwable t) { return null; }
+    }
+
+    /** 读手机上某个包当前的版本，没装过回 null。 */
+    private static String pkgVer(Context c, String pkg) {
+        try {
+            android.content.pm.PackageInfo pi = c.getPackageManager().getPackageInfo(pkg, 0);
+            return pi == null ? null : pi.versionName + "／" + pi.versionCode;
+        } catch (Throwable t) { return null; }
+    }
+
+    private static String mb(File f) {
+        long b = f.length();
+        return (b / 1048576L) + "." + ((b % 1048576L) * 10L / 1048576L) + " MB";
+    }
+
+    /** 系统安装器是否已在最前。2026-11-16 起停用，人可能一秒内点完把页面关掉，轮询必然漏判，它只能证明曾经到前台，不能证明没起来。 */
     private static boolean installerVisible(long waitMs) {
         long t0 = android.os.SystemClock.uptimeMillis();
         while (android.os.SystemClock.uptimeMillis() - t0 < waitMs) {

@@ -695,6 +695,8 @@ public class UpdateCheck {
             Intent i = new Intent(Intent.ACTION_VIEW);
             i.setDataAndType(uri, "application/vnd.android.package-archive");
             i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            i.putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true);
+            i.putExtra(Intent.EXTRA_INSTALLER_PACKAGE_NAME, c.getPackageName());
             c.startActivity(i);
             return null;
         } catch (Throwable t) {

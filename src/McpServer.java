@@ -169,6 +169,22 @@ public class McpServer {
         } catch (Throwable t) { }
     }
 
+    /** 12-04：note 参数（每次调用跟一句说明，推到通知与岛上）。默认开；关了就不进 schema，省常驻上下文。 */
+    private static final String KEY_NOTE = "need_note";
+
+    public static boolean noteOn(Context ctx) {
+        try {
+            if (ctx == null) return true;
+            return ctx.getSharedPreferences(PREFS_SETTINGS, Context.MODE_PRIVATE).getBoolean(KEY_NOTE, true);
+        } catch (Throwable t) { return true; }
+    }
+
+    public static void setNoteOn(Context ctx, boolean v) {
+        try {
+            ctx.getSharedPreferences(PREFS_SETTINGS, Context.MODE_PRIVATE).edit().putBoolean(KEY_NOTE, v).apply();
+        } catch (Throwable t) { }
+    }
+
     /** 静音也能震的通道：闹钟类 AudioAttributes（只影响振动策略，不发声、不亮屏）。 */
     private static android.media.AudioAttributes alarmAttrs() {
         return new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ALARM).build();
@@ -378,6 +394,22 @@ public class McpServer {
         if (!("POST".equals(method) && isMcp)) { respond(out, 404, "{\"error\":\"not found\"}"); return; }
         if (!auth.equals("Bearer " + token)) { respond(out, 401, "{\"error\":\"unauthorized\"}"); return; }
         String req = new String(body, StandardCharsets.UTF_8);
+        // 请求光效：从这一行起这台机器算「在干活」，三条出口都要放下来
+        String glowTool = "";
+        String glowArgs = "";
+        long glowBudget = REQ_TIMEOUT_MS;
+        try {
+            org.json.JSONObject jg = new org.json.JSONObject(req);
+            org.json.JSONObject pg = jg.optJSONObject("params");
+            if (pg != null) glowTool = pg.optString("name", "");
+            if (glowTool.length() == 0) glowTool = jg.optString("method", "mcp");
+            org.json.JSONObject ag = pg == null ? null : pg.optJSONObject("arguments");
+            if (ag != null) {
+                glowArgs = briefArgs(ag);
+                glowBudget = budgetFor(glowTool, ag);
+            }
+        } catch (Throwable tg) { }
+        GlowPulse.begin(glowTool, glowArgs, glowBudget);
         long t0 = System.currentTimeMillis();   // 43 号单 B：审计计时（写 audit-YYYYMMDD.log）
         String resp;
         java.util.concurrent.Future<String> fu = null;
@@ -396,21 +428,26 @@ public class McpServer {
             mlog(ctx, "请求超过 " + (REQ_TIMEOUT_MS / 1000) + " 秒没人接（客户端可能已断开）：" + method + " " + path);
             // 39 号单 · 断流人话：先回一句中文结果再关连接，别让助手看到 okhttp 的英文堆栈。
             try { respond(out, 200, busyJson(req, Words.RP_BUSY_TIMEOUT)); } catch (Throwable t) { }
+            GlowPulse.end();
             audit(ctx, req, null, System.currentTimeMillis() - t0);
             try { s.close(); } catch (Throwable t) { }
             return;
         } catch (Throwable t) {
             mlog(ctx, "请求处理出意外：" + why(t));
             try { respond(out, 200, busyJson(req, Words.RP_BUSY_ERR)); } catch (Throwable x) { }
+            GlowPulse.end();
             audit(ctx, req, null, System.currentTimeMillis() - t0);
             try { s.close(); } catch (Throwable t2) { }
             return;
         }
+        // 光效在这一行落下：处理完了。写响应之前落，客户端中途断线也不会把光留在最亮那一档
+        GlowPulse.end();
         // 86.5 号单 · t5：第一个工具请求真的成功了（只记一次；失败/超时不算）
         if (resp != null && resp.indexOf("\"isError\":true") < 0) {
             String tn5 = "首个请求";
             try { org.json.JSONObject j5 = new org.json.JSONObject(req); org.json.JSONObject p5 = j5.optJSONObject("params"); if (p5 != null) tn5 = p5.optString("name", tn5); } catch (Throwable t5x) { }
             Boot.firstToolOk(ctx, tn5);
+            try { org.json.JSONObject j6 = new org.json.JSONObject(req); String gm = j6.optString("method", ""); org.json.JSONObject p6 = j6.optJSONObject("params"); if (p6 != null) { String nm6 = p6.optString("name", ""); if (nm6.length() > 0) gm = nm6; } GuideMark.hit(ctx, gm.length() > 0 ? gm : tn5); } catch (Throwable t6) { }
         }
         respond(out, resp == null ? 202 : 200, resp == null ? "" : resp);
         audit(ctx, req, resp, System.currentTimeMillis() - t0);
@@ -487,7 +524,7 @@ public class McpServer {
         private static final java.util.HashSet<String> WRITE = new java.util.HashSet<String>();
         static {
             String[] w = {"tap", "swipe", "longpress", "input", "paste", "key", "tap_text",
-                    "scroll", "scroll_to_text", "do_chain", "download", "acttest"};
+                    "scroll", "scroll_to_text", "do_chain"};
             for (int i = 0; i < w.length; i++) WRITE.add(w[i]);
         }
 
@@ -503,11 +540,27 @@ public class McpServer {
         static int classOf(String tool, String argsJson) {
             if (tool == null || tool.length() == 0) return R;
             if (tool.equals("shell")) return roShell(argsJson) ? R : W;
-            if (tool.equals("build")) {
+            if (tool.equals("gradle")) {
+                // 装环境是写，查是只读；按参数判，别按工具名一把抓
+                String dc = optStr(argsJson, "doc");   // 12-03：doc 先判，两个一起给也只读
+                if ("1".equals(dc) || "true".equals(dc)) return R;
+                String d = optStr(argsJson, "download");
+                return ("1".equals(d) || "true".equals(d)) ? W : R;
+            }
+            if (tool.equals("see")) return R;   // shot／ocr／ui／texts／windows 五个动作全是只读
+            if (tool.equals("file")) {
+                String a = optStr(argsJson, "action");
+                if (a.length() == 0) a = "info";
+                if (a.equals("download") || a.equals("export") || a.equals("preview")) return W;
+                return R;   // info／read／query／find 只读
+            }
+            if (tool.equals("install")) return W;
+            if (tool.equals("render")) return W;   // ★275 render 内部是静态字段加单例窗口，两路并发会串图，归写
+            if (tool.equals("chain")) {
                 String a = optStr(argsJson, "action");
                 if (a.length() == 0) a = "status";
-                if (a.equals("new") || a.equals("start") || a.equals("install")) return W;
-                return R;   // check／help／env／status：只读
+                if (a.equals("install")) return W;
+                return R;   // status：只读
             }
             return WRITE.contains(tool) ? W : R;
         }
@@ -611,7 +664,7 @@ public class McpServer {
         }
         /** ★143：这条在途最多算多久。shell 跟着它自己的 timeout_ms（上限 60 秒，再给 15 秒收尾）；
          *  其余按工具类型给。超过就当作「进程还在但请求早挂了」，强制放开写锁。 */
-        private static long ttlFor(String tool, String argsJson) {
+        static long ttlFor(String tool, String argsJson) {
             if (tool == null) return 45000L;
             if (tool.equals("shell")) {
                 long t = 30000L;
@@ -626,6 +679,8 @@ public class McpServer {
             if (tool.equals("do_chain")) return 180000L;
             if (tool.equals("download")) return 300000L;
             if (tool.equals("build")) return 300000L;
+            if (tool.equals("gradle")) return 300000L;
+            if (tool.equals("chain")) return 600000L;
             return 45000L;
         }
 
@@ -849,10 +904,17 @@ public class McpServer {
                 String name = params.optString("name", "");
                 JSONObject args = params.optJSONObject("arguments");
                 if (args == null) args = new JSONObject();
+                // 合并工具：see／file 的 action 折回各自的实现名（shot／ocr／ui／texts／windows／sheet），后面分支原样走
+                String name0 = name;
+                String n1 = aliasOf(name, args);
+                if (n1 != null) {
+                    if (n1.length() == 0) return err(id, -32602, (name.equals("see") ? Words.RP_SEE_ACT_BAD : Words.RP_FILE_ACT_BAD) + String.format(java.util.Locale.ROOT, Words.HP_POINT, name));
+                    name = n1;
+                }
                 Notifier.beginTool(ctx);   // ★142：先记一笔在途，期间不计空闲
                 try {
-                Notifier.toolTouch(ctx, name);   // 86：26 个工具都记账（buzz 也记，中文名要能在通知里看见）
-                try { Notifier.islandTool(ctx, name, args); } catch (Throwable t2) { }   // ★123：工具一进来就把状态推上岛
+                Notifier.toolTouch(ctx, name0, args);   // 86：21 个工具都记账（buzz 也记，显示名要能在通知里看见）
+                try { Notifier.islandTool(ctx, name0, args); } catch (Throwable t2) { }   // ★123：工具一进来就把状态推上岛
                 S_CTX = ctx;
                 if (name.equals("status")) {
                     JSONObject result = new JSONObject();
@@ -863,12 +925,6 @@ public class McpServer {
                 if (name.equals("help")) {
                     JSONObject result = new JSONObject();
                     result.put("content", content(helpText(args.optString("tool", ""))));
-                    result.put("isError", false);
-                    return ok(id, result);
-                }
-                if (name.equals("acttest")) {
-                    JSONObject result = new JSONObject();
-                    result.put("content", content(actSelfTest(ctx)));
                     result.put("isError", false);
                     return ok(id, result);
                 }
@@ -916,76 +972,21 @@ public class McpServer {
                     result.put("isError", false);
                     return ok(id, result);
                 }
-                if (name.equals("build")) {
-                    String action = args.optString("action", "status");
-                    java.util.LinkedHashMap<String, String> cf = buildConf(ctx);
-                    File proj = new File(cf.get("PROJECT_DIR"));
-                    File keep = new File(cf.get("MATERIAL_DIR"));
-                    if (action.equals("check") || action.equals("help")) {
-                        boolean rdy = BuildEnv.ready(ctx);
-                        StringBuilder sb = new StringBuilder();
-                        sb.append(Words.RP_BUILD_ENV_HEAD).append(rdy ? Words.RP_BUILD_ENV_OK : Words.RP_BUILD_ENV_NO);
-                        if (!rdy) sb.append(BuildEnv.missing(ctx));
-                        boolean pok = proj.isDirectory() && new File(proj, "AndroidManifest.xml").exists();
-                        if (pok) {
-                            sb.append("工程：").append(BuildRunner.brief(proj)).append("\n");
-                            sb.append(Words.RP_BUILD_PROJ_ROADS);
-                        } else {
-                            sb.append(String.format(java.util.Locale.ROOT, Words.RP_BUILD_PROJ_NONE, BuildRunner.defaultProject(ctx).getAbsolutePath()));
-                        }
-                        sb.append("产物：").append(BuildRunner.outDir(ctx).getAbsolutePath()).append("\n");
-                        if (action.equals("help")) sb.append(Words.RP_BUILD_HELP).append("\n");
-                        sb.append(BuildRunner.status(ctx));
-                        JSONObject cres = new JSONObject();
-                        cres.put("content", content(sb.toString()));
-                        cres.put("isError", false);
-                        return ok(id, cres);
-                    }
-                    if (action.equals("env")) {
-                        if (BuildEnv.ready(ctx)) {
-                            JSONObject j0 = new JSONObject();
-                            j0.put("content", content(Words.RP_BUILD_ENV_OK));
-                            j0.put("isError", false);
-                            return ok(id, j0);
-                        }
-                        final Context ac = ctx.getApplicationContext();
-                        new Thread(new Runnable() { public void run() {
-                            String r = BuildEnv.prepare(ac, BuildEnv.notifier(ac));
-                            BuildEnv.notifyDone(ac, r.length() == 0 ? "android.jar 就位（sha256 校验过），环境齐了" : r, r.length() != 0);
-                        } }).start();
-                        JSONObject j1 = new JSONObject();
-                        j1.put("content", content(Words.RP_BUILD_ENV_STARTED));
-                        j1.put("isError", false);
-                        return ok(id, j1);
-                    }
-                    if (action.equals("new")) {
-                        String r = BuildRunner.newProject(ctx, proj, args.optString("name", ""), args.optString("pkg", ""));
-                        boolean bad = r.startsWith("！");
-                        if (bad) failMark("build new 不成");
-                        JSONObject jn = new JSONObject();
-                        jn.put("content", content(r));
-                        jn.put("isError", bad);
-                        return ok(id, jn);
-                    }
-                    if (action.equals("start")) {
-                        String r = BuildRunner.start(ctx, proj, keep, args.optInt("release", 0) == 1);
-                        JSONObject j = new JSONObject();
-                        if (r.length() > 0) { failMark("build start 不成"); j.put("content", content(r)); j.put("isError", true); }
-                        else { j.put("content", content(Words.RP_BUILD_START + "（产物目录：" + BuildRunner.outDir(ctx).getAbsolutePath() + "）；进度用 action=status 看")); j.put("isError", false); }
-                        return ok(id, j);
-                    }
-                    if (action.equals("install")) {
-                        String r = BuildRunner.install(ctx);
-                        boolean bad = !(r.startsWith(Words.RP_INST_SHELL_OK) || r.startsWith(Words.RP_INST_FALLBACK));
-                        if (bad) failMark("build install 不成");
-                        JSONObject j = new JSONObject();
-                        j.put("content", content(r));
-                        j.put("isError", bad);
-                        return ok(id, j);
-                    }
+                if (name.equals("gradle")) {
+                    String r = Env.run(ctx, args);
+                    boolean bad = r.startsWith(Words.RC_MARK_BAD);
+                    if (bad) failMark("gradle 不成");
                     JSONObject j = new JSONObject();
-                    j.put("content", content(BuildRunner.status(ctx)));
-                    j.put("isError", false);
+                    j.put("content", content(r));
+                    j.put("isError", bad);
+                    return ok(id, j);
+                }
+                if (name.equals("install")) {
+                    BuildRunner.Inst ir = BuildRunner.installR(ctx, args.optString("apk", ""), args.optString("dir", "").trim());
+                    if (!ir.ok) failMark("install 不成");
+                    JSONObject j = new JSONObject();
+                    j.put("content", content(ir.text));
+                    j.put("isError", !ir.ok);
                     return ok(id, j);
                 }
                 if (name.equals("shell")) {
@@ -1008,9 +1009,11 @@ public class McpServer {
                     String rr = Render.run(ctx, args);
                     JSONObject rj = new JSONObject();
                     JSONArray ct = content(rr);
-                    try { if (Render.lastRel != null) addImage(ctx, ct, Render.lastRel); } catch (Throwable t) { }
+                    boolean badR = rr.startsWith(Words.RP_RENDER_NOSTART) || rr.startsWith("失败") || rr.startsWith("渲染失败") || rr.startsWith("缺内容") || rr.startsWith("主题只认") || rr.startsWith("风格") || rr.startsWith("format 只认") || rr.startsWith("format=pdf 只吃") || rr.startsWith("format=html 需要") || rr.startsWith("取字体失败") || rr.startsWith("生成 PDF 失败") || rr.startsWith("裁切");
+                    // 失败时不附图：这次没出图，附上去的只能是上一次的，AI 会当成功
+                    if (!badR) try { if (Render.lastRel != null) addImage(ctx, ct, Render.lastRel); } catch (Throwable t) { }
                     rj.put("content", ct);
-                    rj.put("isError", rr.startsWith("失败") || rr.startsWith("渲染失败") || rr.startsWith("缺内容") || rr.startsWith("主题只认"));
+                    rj.put("isError", badR);
                     return ok(id, rj);
                 }
                 if (name.equals("shot")) {
@@ -1058,7 +1061,7 @@ public class McpServer {
                         } else if (args.has("media") || args.has("playing")) {
                             outS = Words.RP_MEDIA_GONE;
                         } else if (args.optInt("promoted", 0) == 1) {
-                            rN = Notifier.promoted(ctx, nid, titleN, contN, args.optInt("progress", 60));
+                            rN = Notifier.promoted(ctx, titleN, contN, args.optInt("progress", 60));
                             outS = "ok".equals(rN) ? (Words.RP_PROMO_OK + nid) : failR(Words.RP_PROMO_ERR + rN, "notify promoted");
                         } else {
                             rN = Notifier.send(ctx, nid, titleN, contN, ongN);
@@ -1105,25 +1108,61 @@ public class McpServer {
         }
     }
 
-    private static JSONObject objSchema(String[] props, String[] types, String[] descs, String[] required) {
+    /** 一个参数的定义。只填用得到的字段，序列化时跳过 —— 常驻里每多一个空字段就是一份 token。 */
+    private static final class P {
+        final String name, type, desc;
+        String[] en; Object def; Double min, max; boolean req;
+        P(String n, String t, String d) { name = n; type = t; desc = d; }
+        P en(String... v) { en = v; return this; }
+        P def(Object v) { def = v; return this; }
+        P rng(double a, double b) { min = a; max = b; return this; }
+        P req() { req = true; return this; }
+        JSONObject json() throws Exception {
+            JSONObject o = new JSONObject();
+            o.put("type", type);
+            if (desc != null && desc.length() > 0) o.put("description", desc);
+            if (en != null && en.length > 0) { JSONArray a = new JSONArray(); for (int i = 0; i < en.length; i++) a.put(en[i]); o.put("enum", a); }
+            if (def != null) o.put("default", def);
+            if (min != null) o.put("minimum", min);
+            if (max != null) o.put("maximum", max);
+            return o;
+        }
+    }
+
+    private static JSONObject objSchema(P... ps) {
         JSONObject propsO = new JSONObject();
+        JSONArray req = new JSONArray();
         try {
-            for (int i = 0; i < props.length; i++) {
-                JSONObject p = new JSONObject();
-                p.put("type", types[i]);
-                p.put("description", descs[i]);
-                propsO.put(props[i], p);
+            for (int i = 0; i < ps.length; i++) {
+                propsO.put(ps[i].name, ps[i].json());
+                if (ps[i].req) req.put(ps[i].name);
+            }
+            if (S_NOTE) {   // 12-04：note 是通用参数，开关在高级页；开＝每个工具都必填一条
+                P pn = new P("note", "string", Words.TL_NOTE).req();
+                propsO.put(pn.name, pn.json());
+                req.put(pn.name);
             }
             JSONObject s = new JSONObject();
             s.put("type", "object");
             s.put("properties", propsO);
-            if (required != null && required.length > 0) {
-                JSONArray r = new JSONArray();
-                for (int i = 0; i < required.length; i++) r.put(required[i]);
-                s.put("required", r);
-            }
+            if (req.length() > 0) s.put("required", req);
             return s;
         } catch (Throwable t) { return propsO; }
+    }
+
+    /** 合并工具的动作路由：see／file 把 action 折回各自的实现名。返回 null ＝ 不是合并工具；返回空串 ＝ 动作不认识。 */
+    private static String aliasOf(String name, JSONObject args) {
+        boolean isSee = name.equals("see");
+        if (!isSee && !name.equals("file")) return null;
+        String a = args == null ? "" : args.optString("action", "").trim().toLowerCase(java.util.Locale.ROOT);
+        if (a.length() == 0) a = isSee ? "shot" : "info";
+        if (isSee) {
+            if (a.equals("shot") || a.equals("ocr") || a.equals("ui") || a.equals("texts") || a.equals("windows")) return a;
+            return "";
+        }
+        if (a.equals("download")) return "download";
+        if (a.equals("info") || a.equals("read") || a.equals("query") || a.equals("export") || a.equals("preview") || a.equals("find")) return "sheet";
+        return "";
     }
 
     private static Map<String, String> argsToKv(JSONObject args) {
@@ -1208,7 +1247,7 @@ public class McpServer {
     private static JSONObject tool(String name, String desc, JSONObject schema) {
         JSONObject o = new JSONObject();
         try {
-            if (desc != null && desc.indexOf("help tool=") < 0)
+            if (desc != null && !name.equals("help") && desc.indexOf("help tool=") < 0)
                 desc = desc + String.format(java.util.Locale.ROOT, Words.HP_TOOL_SUFFIX, name);   // ★77.6：短描述末尾指路（不展开全文）
             o.put("name", name);
             o.put("description", desc);
@@ -1304,7 +1343,7 @@ public class McpServer {
         String c = cmd == null ? "" : cmd;
         String o = out == null ? "" : out.trim();
         String e = err == null ? "" : err;
-        if (o.length() == 0 && e.length() == 0 && c.indexOf("grep") >= 0 && c.indexOf("\\|") >= 0)
+        if (c.indexOf("grep") >= 0 && c.indexOf("\\|") >= 0 && !c.matches("(?s).*grep\\s+-[a-zA-Z]*E\\b.*"))
             return Words.HINT_GREP_ALT;
         if (exit == 0 && c.indexOf("find") >= 0 && c.indexOf(" -L") < 0 && o.length() > 0 && o.equals(findRoot(c)))
             return Words.HINT_FIND_L;
@@ -1335,7 +1374,7 @@ public class McpServer {
     private static String execShell(Context ctx, String command, int timeoutMs) {
 
         try {
-            long toMs = timeoutMs > 0 ? Math.min((long) timeoutMs, 120000L) : SHELL_TIMEOUT_MS;
+            long toMs = timeoutMs > 0 ? Math.min((long) timeoutMs, 60000L) : SHELL_TIMEOUT_MS;
             if (isInstallCmd(command)) {
                 String _allow = "";
                 try { _allow = BuildRunner.conf(ctx, "ALLOW_SHELL_INSTALL"); } catch (Throwable t) { }
@@ -1381,7 +1420,13 @@ public class McpServer {
         total++; String r2 = httpReq(ctx, token, "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2024-11-05\",\"clientInfo\":{\"name\":\"selftest\",\"version\":\"1\"}}}");
         if (r2.contains("\"serverInfo\"")) { pass++; sb.append("init=ok "); } else { sb.append("init=[").append(clipHead(r2)).append("] "); }
         total++; String r3 = httpReq(ctx, token, "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/list\",\"params\":{}}");
-        if (r3.contains((char)34 + "ping" + (char)34) && r3.contains((char)34 + "shell" + (char)34) && r3.contains((char)34 + "shot" + (char)34) && r3.contains((char)34 + "act" + (char)34) && r3.contains((char)34 + "ui" + (char)34) && r3.contains((char)34 + "ocr" + (char)34) && r3.contains((char)34 + "input" + (char)34) && r3.contains((char)34 + "build" + (char)34) && r3.contains((char)34 + "render" + (char)34) && r3.contains((char)34 + "buzz" + (char)34)) { pass++; sb.append("toollist=ok "); } else { sb.append("toollist=[").append(clipHead(r3)).append("] "); }
+        // 只核对真工具名：shot／ui／ocr 是 see 的 action，build 已并进 gradle，拿它们比 tools/list 永远不过
+        String[] need = {"ping", "shell", "see", "act", "input", "install", "render", "buzz", "gradle"};
+        boolean allTools = true;
+        for (int i = 0; i < need.length; i++) {
+            if (!r3.contains((char)34 + need[i] + (char)34)) { allTools = false; break; }
+        }
+        if (allTools) { pass++; sb.append("toollist=ok "); } else { sb.append("toollist=[").append(clipHead(r3)).append("] "); }
         // 41 号单：确认新工具确实注册上了（/selfcheck 免 token 也能看到这条结论）
         total++; String r3b = httpReq(ctx, token, "{\"jsonrpc\":\"2.0\",\"id\":31,\"method\":\"tools/list\",\"params\":{}}");
         if (r3b.contains((char)34 + "download" + (char)34)) { pass++; sb.append("tooldl=ok "); } else { sb.append("tooldl=[").append(clipHead(r3b)).append("] "); }
@@ -1465,9 +1510,7 @@ public class McpServer {
         StringBuilder sb = new StringBuilder();
         try {
             sb.append(Words.RP_ST_TITLE).append(pkgVerVc(ctx)).append("\n");
-            String _proj = "";
-            try { java.io.File _pd = BuildRunner.projectDir(ctx); if (_pd != null) _proj = _pd.getAbsolutePath(); } catch (Throwable t) { }
-            sb.append(Words.RP_ST_HOST).append(ctx.getPackageName()).append(Words.RP_ST_PID).append(android.os.Process.myPid()).append(Words.RP_ST_PROJ).append(_proj.length() > 0 ? _proj : Words.RP_ST_UNKNOWN).append("\n");
+            sb.append(Words.RP_ST_HOST).append(ctx.getPackageName()).append(Words.RP_ST_PID).append(android.os.Process.myPid()).append("\n");
             boolean in = false;
             try { in = A11yWatchdog.hasSvc(A11yWatchdog.readList(ctx)); } catch (Throwable t) { }
             boolean sw = false;
@@ -1486,9 +1529,10 @@ public class McpServer {
             sb.append(Words.RP_ST_MEM);
             try { sb.append(MemGuard.statusLine(ctx)); } catch (Throwable t) { sb.append(Words.RP_ST_UNKNOWN); }
             sb.append("\n");
-            sb.append(Words.RP_ST_WD);
-            try { sb.append(A11yWatchdog.statusLine(ctx)); } catch (Throwable t) { sb.append(Words.RP_ST_UNKNOWN); }
-            sb.append("\n");
+            String wdLine = "";
+            try { wdLine = A11yWatchdog.statusLine(ctx); } catch (Throwable t) { wdLine = Words.RP_ST_UNKNOWN; }
+            if (!wdLine.startsWith(Words.RP_ST_WD)) wdLine = Words.RP_ST_WD + wdLine.replace(Words.WD_LINE_PREFIX, "");   // 统一带主语，界面那条仍用原样
+            sb.append(wdLine).append("\n");
             boolean zb = false, zg = false;
             try {
                 zb = Shizuku.pingBinder();
@@ -1499,9 +1543,78 @@ public class McpServer {
             try { fg = VeriService.foregroundPkg(); } catch (Throwable t) { }
             sb.append(Words.RP_ST_FG).append(fg.length() > 0 ? fg : Words.RP_ST_UNKNOWN).append("\n");
             sb.append(Words.RP_ST_MCP).append(getPort(ctx)).append(Words.RP_ST_HNAME).append(getHeaderName(ctx)).append(Words.RP_ST_NOTOKEN).append("\n");
-            sb.append(Words.RP_ST_CHK);
-            try { sb.append(selfTest(ctx)); } catch (Throwable t) { sb.append(Words.RP_ST_UNKNOWN); }
-            sb.append("\n").append(Words.RP_ST_LOG).append("\n").append(tailLog(ctx, 3));
+            sb.append(Words.RP_ST_CHK).append(selfBrief(ctx)).append("\n");
+            if (!(wdLine.contains(Words.RP_ST_WD_OK) || wdLine.contains(Words.RP_ST_WD_OFF))) sb.append(Words.RP_ST_LOG).append("\n").append(tailLog(ctx, 3));
+        } catch (Throwable t) { }
+        return sb.toString();
+    }
+
+    private static String selfBrief(Context ctx) {
+        return selfTestBrief(selfTest(ctx));
+    }
+
+    /** 自检压成一句人话：过了几项、没过哪项（界面与 status 共用）。原始 JSON 只留给 /selfcheck。 */
+    public static String selfTestBrief(String json) {
+        try {
+            JSONObject o = new JSONObject(json);
+            int pass = o.optInt("pass", 0), total = o.optInt("total", 0);
+            if (o.optInt("ok", 0) == 1) return String.format(java.util.Locale.ROOT, Words.ST_CHK_ALL, total);
+            String bad = badChecks(o.optString("detail", ""));
+            String head = String.format(java.util.Locale.ROOT, Words.ST_CHK_SUM, total, pass);
+            return bad.length() > 0 ? head + bad : head + Words.ST_CHK_UNKNOWN;
+        } catch (Throwable t) { return Words.RP_ST_UNKNOWN; }
+    }
+
+    /** 从自检明细里挑出没过的项，翻成人话（明细是给机器看的英文键）。 */
+    private static String badChecks(String detail) {
+        if (detail == null || detail.length() == 0) return "";
+        String[] keys = {"badtoken", "init", "toollist", "tooldl", "callping", "callbuzz"};
+        String[] cn = {Words.ST_CHK_BADTOKEN, Words.ST_CHK_INIT, Words.ST_CHK_LIST,
+                Words.ST_CHK_DL, Words.ST_CHK_PING, Words.ST_CHK_BUZZ};
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < keys.length; i++) {
+            if (detail.indexOf(keys[i] + "=[") < 0) continue;
+            if (sb.length() > 0) sb.append("、");
+            sb.append(cn[i]);
+        }
+        return sb.toString();
+    }
+
+    /**
+     * 这条请求的进度条总时长＝工具这次真的能等多久（不是并发锁的宽限）。
+     * 工具自带 timeout_ms 的跟它，其余按并发层的 ttl，再封顶请求级 60 秒。
+     */
+    private static long budgetFor(String tool, JSONObject ag) {
+        long own = 0L;
+        String t = tool == null ? "" : tool;
+        if (t.equals("shell")) own = SHELL_TIMEOUT_MS;
+        else if (t.equals("wait_text")) own = 5000L;
+        else if (t.equals("tap_text")) own = 1500L;
+        else if (t.equals("scroll_to_text")) own = 12000L;
+        if (own > 0L) {
+            long given = ag == null ? 0L : ag.optLong("timeout_ms", 0L);
+            if (given > 0L) own = given;
+        } else {
+            own = Conc.ttlFor(t, ag == null ? "{}" : ag.toString());
+        }
+        if (own <= 0L) own = 45000L;
+        return Math.min(own, REQ_TIMEOUT_MS);
+    }
+
+    /** 参数压成一行：最多两个键，值截到 28 字，换行抹平。 */
+    private static String briefArgs(JSONObject a) {
+        if (a == null) return "";
+        StringBuilder sb = new StringBuilder();
+        try {
+            java.util.Iterator<String> it = a.keys();
+            while (it.hasNext() && sb.length() < 52) {
+                String k = it.next();
+                String v = a.optString(k, "");
+                v = v.replace("\r", " ").replace("\n", " ").trim();
+                if (v.length() > 28) v = v.substring(0, 28) + "…";
+                if (sb.length() > 0) sb.append(" · ");
+                sb.append(k).append('=').append(v);
+            }
         } catch (Throwable t) { }
         return sb.toString();
     }
@@ -1681,7 +1794,7 @@ public class McpServer {
         return "";
     }
 
-    /** build action=check：一眼看清「就绪／缺哪几个／从哪拿」。 */
+    /** gradle action=check：一眼看清「就绪／缺哪几个／从哪拿」。 */
     private static String envReport(Context ctx) {
         StringBuilder sb = new StringBuilder();
         java.util.LinkedHashMap<String, String> m = buildConf(ctx);
@@ -1734,38 +1847,6 @@ public class McpServer {
     }
 
     /** 动作自测靶：在 Reticle 自家小窗口上依次试 tap／长按／输入／滑动／返回，并回报每步回话（走与真机同一条 humanize 路径）。 */
-    private static String actSelfTest(Context ctx) {
-        StringBuilder sb = new StringBuilder("动作自测靶（Reticle 自家小窗口；会短暂占用前台）\n");
-        try {
-            SelfTestActivity.open(ctx);
-            Thread.sleep(1600);
-            if (!SelfTestActivity.ready) return sb.append("！窗口没起来（可重试一次；仍不行＝被系统拦）").toString();
-            JSONObject a1 = new JSONObject(); a1.put("x", SelfTestActivity.btnX); a1.put("y", SelfTestActivity.btnY);
-            sb.append("· tap       → ").append(humanize("tap", VeriService.mcpDispatch("tap", argsToKv(a1)))).append("\n");
-            Thread.sleep(400);
-            JSONObject a2 = new JSONObject(); a2.put("x", SelfTestActivity.btnX); a2.put("y", SelfTestActivity.btnY); a2.put("ms", 900);
-            sb.append("· longpress → ").append(humanize("longpress", VeriService.mcpDispatch("longpress", argsToKv(a2)))).append("\n");
-            Thread.sleep(400);
-            JSONObject a3 = new JSONObject(); a3.put("text", "reticle-selftest");
-            sb.append("· input     → ").append(humanize("input", VeriService.mcpDispatch("input", argsToKv(a3)))).append("\n");
-            Thread.sleep(500);
-            JSONObject a4 = new JSONObject();
-            a4.put("x1", SelfTestActivity.w / 2); a4.put("y1", SelfTestActivity.top + 30);
-            a4.put("x2", SelfTestActivity.w / 2); a4.put("y2", SelfTestActivity.top + 130); a4.put("ms", 300);
-            sb.append("· swipe     → ").append(humanize("swipe", VeriService.mcpDispatch("swipe", argsToKv(a4)))).append("\n");
-            Thread.sleep(400);
-            JSONObject a5 = new JSONObject(); a5.put("key", "back");
-            sb.append("· key(back) → ").append(humanize("key", VeriService.mcpDispatch("gback", argsToKv(a5)))).append("\n");
-            Thread.sleep(600);
-            sb.append("靶自证：点击计数=").append(SelfTestActivity.tapCount).append("（期望≥1）｜输入框=")
-              .append(SelfTestActivity.typed).append("（期望 reticle-selftest）｜窗口已关=")
-              .append(SelfTestActivity.finished ? "是" : "否");
-        } catch (Throwable t) {
-            sb.append("！异常：").append(t);
-        }
-        return sb.toString();
-    }
-
     // ═══════════ 44 号单（2026-10-11）· 工具回话的人话化（点完说清"发生了什么"）═══════════
     private static String viaCn(String via) {
         if (via == null) return "";
@@ -1918,6 +1999,8 @@ public class McpServer {
 
     /** 74 号单：当前请求的上下文（tools/list 的动态状态要用；每次请求刷新）。 */
     private static volatile Context S_CTX = null;
+    /** 12-04：note 开关的即时值（buildTools 按 S_CTX 刷新；tools/list 与 help 共用）。 */
+    private static volatile boolean S_NOTE = true;
 
     /** 74 号单：build 的描述**动态带状态**（上锁但对 AI 也可见＝缺什么、怎么补都写在描述里）。 */
     /** 77 号单：工具全文（Words 里的 TD_<名字>，全大写）；没有就退回 tools/list 那一行。 */
@@ -1933,10 +2016,8 @@ public class McpServer {
     private static String buildDesc(Context c) {
         if (c == null) return Words.TL_BUILD;
         try {
-            if (BuildEnv.ready(c)) return Words.TL_BUILD + "，" + Words.TL_BUILD_WHERE + "，环境就绪，工具链内置且 android.jar 已校验，可直接 action=new 摊工程或 action=start 出包";
-            String miss = cleanPunct(BuildEnv.missing(c));
-            return Words.TL_BUILD + "，" + Words.TL_BUILD_WHERE + "，环境未就绪，还不能出包，" + miss
-                 + "，补法一，在应用里点打包 App 的一键准备环境，补法二，调 build action=env 让 Reticle 自己下，官方 dl.google.com，下完自动校验";
+            if (BuildEnv.ready(c)) return Words.TL_BUILD + " " + Words.TL_BUILD_READY;
+            return Words.TL_BUILD + " " + Words.TL_BUILD_MISS + " " + cleanPunct(BuildEnv.missing(c));
         } catch (Throwable t) { return Words.TL_BUILD; }
     }
 
@@ -1954,44 +2035,136 @@ public class McpServer {
     private static JSONArray buildTools() {
         JSONArray tools = new JSONArray();
         try {
-        JSONObject ssh = new JSONObject();
-        ssh.put("type", "string");
-        ssh.put("description", Words.TL_SHELL_CMD);
-        JSONObject props = new JSONObject();
-        props.put("command", ssh);
-        props.put("note", new JSONObject().put("type", "string").put("description", Words.TL_SHELL_NOTE));
-        props.put("timeout_ms", new JSONObject().put("type", "number").put("description", Words.TL_SHELL_TIMEOUT));
-        JSONObject schema = new JSONObject();
-        schema.put("type", "object");
-        schema.put("properties", props);
-        JSONArray req2 = new JSONArray();
-        req2.put("command");
-        req2.put("note");
-        schema.put("required", req2);
-        tools.put(tool("ping", Words.TL_PING, new JSONObject()));
-        tools.put(tool("shell", Words.TL_SHELL, schema));
-        tools.put(tool("shot", Words.TL_SHOT, objSchema(new String[]{}, new String[]{}, new String[]{}, null)));
-        tools.put(tool("act", Words.TL_ACT, objSchema(new String[]{"action", "x", "y", "ms", "x1", "y1", "x2", "y2", "key", "expect_pkg"}, new String[]{"string", "number", "number", "number", "number", "number", "number", "number", "string", "string"}, new String[]{Words.TL_ACT_ACTION, Words.TL_TAP_X, Words.TL_TAP_Y, Words.TL_ACT_MS, Words.TL_SWIPE_X1, Words.TL_SWIPE_Y1, Words.TL_SWIPE_X2, Words.TL_SWIPE_Y2, Words.TL_KEY_VALUE, Words.TL_ACT_PKG}, null)));
-        tools.put(tool("ui", Words.TL_UI, objSchema(new String[]{"max"}, new String[]{"number"}, new String[]{Words.TL_UI_MAX}, null)));
-        tools.put(tool("ocr", Words.TL_OCR, objSchema(new String[]{"region", "src"}, new String[]{"string", "string"}, new String[]{Words.TL_OCR_REGION, Words.TL_OCR_SRC}, null)));
-        tools.put(tool("input", Words.TL_INPUT, objSchema(new String[]{"text", "x", "y", "expect_pkg", "duration"}, new String[]{"string", "number", "number", "string", "number"}, new String[]{Words.TL_INPUT_TEXT, Words.TL_INPUT_X, Words.TL_INPUT_Y, Words.TL_INPUT_PKG, Words.TL_TAP_TEXT_DURATION}, new String[]{"text"})));
-        tools.put(tool("notify", Words.TL_NOTIFY, objSchema(new String[]{"title", "content", "id", "ongoing", "clear", "island", "op", "promoted", "progress", "report"}, new String[]{"string", "string", "number", "number", "number", "string", "number", "number", "number", "string"}, new String[]{Words.TL_NOTIFY_TITLE, Words.TL_NOTIFY_CONTENT, Words.TL_NOTIFY_ID, Words.TL_NOTIFY_ONGOING, Words.TL_NOTIFY_CLEAR, Words.TL_NOTIFY_ISLAND, Words.TL_NOTIFY_OP, Words.TL_NOTIFY_PROMOTED, Words.TL_NOTIFY_PROGRESS, Words.TL_NOTIFY_REPORT}, null)));
-        tools.put(tool("build", buildDesc(S_CTX), objSchema(new String[]{"action", "name", "pkg"}, new String[]{"string", "string", "string"}, new String[]{Words.TL_BUILD_ACTION, Words.TL_BUILD_NAME, Words.TL_BUILD_PKG}, null)));
-        tools.put(tool("download", Words.TL_DOWNLOAD, objSchema(new String[]{"url", "dir", "name", "sha256", "headers", "unzip", "force", "id"}, new String[]{"string", "string", "string", "string", "string", "number", "number", "string"}, new String[]{Words.TL_DOWNLOAD_URL, Words.TL_DOWNLOAD_DIR, Words.TL_DOWNLOAD_NAME, Words.TL_DOWNLOAD_SHA, Words.TL_DOWNLOAD_HEADERS, Words.TL_DOWNLOAD_UNZIP, Words.TL_DOWNLOAD_FORCE, Words.TL_DOWNLOAD_ID}, null)));
-        tools.put(tool("buzz", Words.TL_BUZZ, objSchema(new String[]{"duration_ms", "dry"}, new String[]{"number"}, new String[]{Words.TL_BUZZ_MS, Words.TL_BUZZ_DRY}, null)));
-        tools.put(tool("status", Words.TL_STATUS, objSchema(new String[]{}, new String[]{}, new String[]{}, null)));
-        tools.put(tool("help", Words.TL_HELP, objSchema(new String[]{"tool"}, new String[]{"string"}, new String[]{Words.TL_HELP_TOOL}, null)));
-        tools.put(tool("acttest", Words.TL_ACTTEST, objSchema(new String[]{}, new String[]{}, new String[]{}, null)));
-        tools.put(tool("tap_text", Words.TL_TAP_TEXT, objSchema(new String[]{"text", "desc", "id", "index", "timeout_ms", "duration", "exact", "expect", "expect_pkg", "ocr", "wait_ms"}, new String[]{"string", "string", "string", "number", "number", "number", "number", "string", "string", "number", "number"}, new String[]{Words.TL_TAP_TEXT_TEXT, Words.TL_TAP_TEXT_DESC, Words.TL_TAP_TEXT_ID, Words.TL_TAP_TEXT_INDEX, Words.TL_TAP_TEXT_TIMEOUT, Words.TL_TAP_TEXT_DURATION, Words.TL_TAP_TEXT_EXACT, Words.TL_TAP_TEXT_EXPECT, Words.TL_TAP_TEXT_EXPECT_PKG, Words.TL_TAP_TEXT_OCR, Words.TL_TAP_TEXT_WAIT}, null)));
-        tools.put(tool("wait_text", Words.TL_WAIT_TEXT, objSchema(new String[]{"text", "desc", "id", "state", "timeout_ms", "mode"}, new String[]{"string", "string", "string", "string", "number", "string"}, new String[]{Words.TL_WAIT_TEXT_TEXT, Words.TL_TAP_TEXT_DESC, Words.TL_TAP_TEXT_ID, Words.TL_WAIT_TEXT_STATE, Words.TL_WAIT_TEXT_TIMEOUT, Words.TL_WAIT_MODE}, null)));
-        tools.put(tool("scroll", Words.TL_SCROLL, objSchema(new String[]{"direction", "distance", "expect_pkg", "duration"}, new String[]{"string", "number", "string", "number"}, new String[]{Words.TL_SCROLL_DIR, Words.TL_SCROLL_DIST, Words.TL_SCROLL_PKG, Words.TL_TAP_TEXT_DURATION}, null)));
-        tools.put(tool("paste", Words.TL_PASTE, objSchema(new String[]{"text", "x", "y", "restore", "expect_pkg", "action"}, new String[]{"string", "number", "number", "number", "string", "string"}, new String[]{Words.TL_PASTE_TEXT, Words.TL_PASTE_X, Words.TL_PASTE_Y, Words.TL_PASTE_RESTORE, Words.TL_PASTE_PKG, Words.TL_PASTE_ACTION}, null)));
-        tools.put(tool("scroll_to_text", Words.TL_SCROLL_TO_TEXT, objSchema(new String[]{"text", "desc", "id", "exact", "index", "direction", "max_scroll", "timeout_ms", "tap", "expect", "expect_pkg", "ocr"}, new String[]{"string", "string", "string", "number", "number", "string", "number", "number", "number", "string", "string", "number"}, new String[]{Words.TL_SCROLLTO_TEXT, Words.TL_SCROLLTO_DESC, Words.TL_SCROLLTO_ID, Words.TL_SCROLLTO_EXACT, Words.TL_SCROLLTO_INDEX, Words.TL_SCROLLTO_DIR, Words.TL_SCROLLTO_MAX, Words.TL_SCROLLTO_TIMEOUT, Words.TL_SCROLLTO_TAP, Words.TL_TAP_TEXT_EXPECT, Words.TL_SCROLLTO_PKG, Words.TL_TAP_TEXT_OCR}, null)));
-        tools.put(tool("do_chain", Words.TL_DO_CHAIN, objSchema(new String[]{"steps", "stop_on_error", "observe"}, new String[]{"string", "number", "number"}, new String[]{Words.TL_DO_CHAIN_STEPS, Words.TL_DO_CHAIN_STOP, Words.TL_DO_CHAIN_OBSERVE}, new String[]{"steps"})));
-        tools.put(tool("windows", Words.TL_WINDOWS, objSchema(new String[]{}, new String[]{}, new String[]{}, null)));
-        tools.put(tool("render", Words.TL_RENDER, objSchema(new String[]{"md","html","format","width","scale","out","theme"}, new String[]{"string","string","string","number","number","string","string"}, new String[]{Words.TL_RENDER_MD, Words.TL_RENDER_HTML, Words.TL_RENDER_FORMAT, Words.TL_RENDER_WIDTH, Words.TL_RENDER_SCALE, Words.TL_RENDER_OUT, Words.TL_RENDER_THEME}, null)));
-        tools.put(tool("sheet", Words.TL_SHEET, objSchema(new String[]{"action","path","sheet","range","name","sql","max_rows","header_row","data_row","skip_hidden","format","out","max_cols"}, new String[]{"string","string","string","string","string","string","number","number","number","number","string","string","number"}, new String[]{Words.TL_SHEET_ACTION, Words.TL_SHEET_PATH, Words.TL_SHEET_SHEET, Words.TL_SHEET_RANGE, Words.TL_SHEET_NAME, Words.TL_SHEET_SQL, Words.TL_SHEET_MAX_ROWS, Words.TL_SHEET_HEADER_ROW, Words.TL_SHEET_DATA_ROW, Words.TL_SHEET_SKIP_HIDDEN, Words.TL_SHEET_FORMAT, Words.TL_SHEET_OUT, Words.TL_SHEET_MAX_COLS}, null)));
-        tools.put(tool("texts", Words.TL_TEXTS, objSchema(new String[]{"max"}, new String[]{"number"}, new String[]{Words.TD_TEXTS_MAX}, null)));
+        S_NOTE = noteOn(S_CTX);   // 12-04：每次重建按开关刷新（改完立刻生效，不用重启服务）
+        tools.put(tool("ping", Words.TL_PING, objSchema()));
+        tools.put(tool("shell", Words.TL_SHELL, objSchema(
+            new P("command", "string", Words.TL_SHELL_CMD).req(),
+            new P("timeout_ms", "number", Words.TL_SHELL_TIMEOUT).rng(1, 60000).def(30000))));
+        tools.put(tool("see", Words.TL_SEE, objSchema(
+            new P("action", "string", Words.TL_SEE_ACTION).en("shot", "ocr", "ui", "texts", "windows").def("shot"),
+            new P("region", "string", Words.TL_OCR_REGION),
+            new P("src", "string", Words.TL_OCR_SRC),
+            new P("max", "number", Words.TL_SEE_MAX))));
+        tools.put(tool("act", Words.TL_ACT, objSchema(
+            new P("action", "string", Words.TL_ACT_ACTION).en("tap", "longpress", "swipe", "key").def("tap"),
+            new P("x", "number", null).rng(0, 1),
+            new P("y", "number", null).rng(0, 1),
+            new P("x1", "number", null).rng(0, 1),
+            new P("y1", "number", null).rng(0, 1),
+            new P("x2", "number", null).rng(0, 1),
+            new P("y2", "number", null).rng(0, 1),
+            new P("ms", "number", Words.TL_DURATION),
+            new P("key", "string", Words.TL_KEY).en("back", "home", "recents"),
+            new P("expect_pkg", "string", Words.TL_EXPECT_PKG))));
+        tools.put(tool("input", Words.TL_INPUT, objSchema(
+            new P("text", "string", Words.TL_INPUT_TEXT).req(),
+            new P("x", "number", Words.TL_INPUT_X).rng(0, 1),
+            new P("y", "number", Words.TL_INPUT_Y).rng(0, 1),
+            new P("duration", "number", Words.TL_DURATION),
+            new P("expect_pkg", "string", Words.TL_EXPECT_PKG))));
+        tools.put(tool("notify", Words.TL_NOTIFY, objSchema(
+            new P("title", "string", Words.TL_NOTIFY_TITLE),
+            new P("content", "string", Words.TL_NOTIFY_CONTENT),
+            new P("id", "number", Words.TL_NOTIFY_ID).def(9),
+            new P("report", "string", Words.TL_NOTIFY_REPORT),
+            new P("ongoing", "number", Words.TL_NOTIFY_ONGOING).en("0", "1").def(1),
+            new P("clear", "number", Words.TL_NOTIFY_CLEAR).en("0", "1"),
+            new P("promoted", "number", Words.TL_NOTIFY_PROMOTED).en("0", "1"),
+            new P("progress", "number", Words.TL_NOTIFY_PROGRESS).rng(0, 100).def(60),
+            new P("island", "string", Words.TL_NOTIFY_ISLAND),
+            new P("op", "number", Words.TL_NOTIFY_OP).en("0", "1", "2").def(0))));
+        tools.put(tool("gradle", Words.TL_GRADLE, objSchema(
+            new P("doc", "number", Words.TL_GRADLE_DOC).en("0", "1").def(0),
+            new P("download", "number", Words.TL_GRADLE_DOWNLOAD).en("0", "1").def(0),
+            new P("dir", "string", Words.TL_GRADLE_DIR))));
+        tools.put(tool("install", Words.TL_INSTALL, objSchema(
+            new P("apk", "string", Words.TL_INSTALL_APK),
+            new P("dir", "string", Words.TL_INSTALL_DIR))));
+        tools.put(tool("file", Words.TL_FILE, objSchema(
+            new P("action", "string", Words.TL_FILE_ACTION).en("info", "read", "query", "export", "preview", "find", "download").def("info"),
+            new P("path", "string", Words.TL_SHEET_PATH),
+            new P("sheet", "string", Words.TL_SHEET_SHEET),
+            new P("range", "string", Words.TL_SHEET_RANGE),
+            new P("sql", "string", Words.TL_SHEET_SQL),
+            new P("name", "string", Words.TL_FILE_NAME),
+            new P("max_rows", "number", Words.TL_SHEET_MAX_ROWS).def(200),
+            new P("max_cols", "number", Words.TL_SHEET_MAX_COLS).def(8),
+            new P("header_row", "number", Words.TL_SHEET_HEADER_ROW).def(1),
+            new P("data_row", "number", Words.TL_SHEET_DATA_ROW),
+            new P("skip_hidden", "number", Words.TL_SHEET_SKIP_HIDDEN).en("0", "1"),
+            new P("format", "string", Words.TL_SHEET_FORMAT).en("xlsx", "csv"),
+            new P("out", "string", Words.TL_SHEET_OUT),
+            new P("url", "string", Words.TL_DOWNLOAD_URL),
+            new P("dir", "string", Words.TL_DOWNLOAD_DIR),
+            new P("sha256", "string", Words.TL_DOWNLOAD_SHA),
+            new P("headers", "string", Words.TL_DOWNLOAD_HEADERS),
+            new P("unzip", "number", Words.TL_DOWNLOAD_UNZIP).en("0", "1"),
+            new P("force", "number", Words.TL_DOWNLOAD_FORCE).en("0", "1"),
+            new P("id", "string", Words.TL_DOWNLOAD_ID))));
+        tools.put(tool("buzz", Words.TL_BUZZ, objSchema(
+            new P("duration_ms", "number", Words.TL_BUZZ_MS).rng(0, 10000).def(300),
+            new P("dry", "number", Words.TL_BUZZ_DRY).en("0", "1"))));
+        tools.put(tool("status", Words.TL_STATUS, objSchema()));
+        tools.put(tool("help", Words.TL_HELP, objSchema(
+            new P("tool", "string", Words.TL_HELP_TOOL))));
+        tools.put(tool("tap_text", Words.TL_TAP_TEXT, objSchema(
+            new P("text", "string", Words.TL_TAP_TEXT_TEXT),
+            new P("desc", "string", Words.TL_TAP_TEXT_DESC),
+            new P("id", "string", Words.TL_TAP_TEXT_ID),
+            new P("index", "number", Words.TL_TAP_TEXT_INDEX).def(0),
+            new P("timeout_ms", "number", Words.TL_TAP_TEXT_TIMEOUT).def(1500),
+            new P("duration", "number", Words.TL_DURATION).def(80),
+            new P("exact", "number", Words.TL_TAP_TEXT_EXACT).en("0", "1"),
+            new P("expect", "string", Words.TL_TAP_TEXT_EXPECT),
+            new P("expect_pkg", "string", Words.TL_EXPECT_PKG),
+            new P("ocr", "number", Words.TL_TAP_TEXT_OCR).en("0", "1"),
+            new P("wait_ms", "number", Words.TL_TAP_TEXT_WAIT).def(900))));
+        tools.put(tool("wait_text", Words.TL_WAIT_TEXT, objSchema(
+            new P("text", "string", Words.TL_TAP_TEXT_TEXT),
+            new P("desc", "string", Words.TL_TAP_TEXT_DESC),
+            new P("id", "string", Words.TL_TAP_TEXT_ID),
+            new P("state", "string", Words.TL_WAIT_TEXT_STATE).en("appear", "disappear").def("appear"),
+            new P("timeout_ms", "number", Words.TL_WAIT_TIMEOUT).def(5000),
+            new P("mode", "string", Words.TL_WAIT_MODE).en("text", "stable"))));
+        tools.put(tool("scroll", Words.TL_SCROLL, objSchema(
+            new P("direction", "string", Words.TL_SCROLL_DIR).en("down", "up", "left", "right").def("down"),
+            new P("distance", "number", Words.TL_SCROLL_DIST).rng(0.05, 0.6).def(0.5),
+            new P("expect_pkg", "string", Words.TL_EXPECT_PKG),
+            new P("duration", "number", Words.TL_DURATION).def(80))));
+        tools.put(tool("paste", Words.TL_PASTE, objSchema(
+            new P("text", "string", Words.TL_PASTE_TEXT),
+            new P("x", "number", Words.TL_INPUT_X).rng(0, 1),
+            new P("y", "number", Words.TL_INPUT_Y).rng(0, 1),
+            new P("restore", "number", Words.TL_PASTE_RESTORE).en("0", "1").def(1),
+            new P("expect_pkg", "string", Words.TL_EXPECT_PKG),
+            new P("action", "string", Words.TL_PASTE_ACTION).en("paste", "read").def("paste"))));
+        tools.put(tool("scroll_to_text", Words.TL_SCROLL_TO_TEXT, objSchema(
+            new P("text", "string", Words.TL_TAP_TEXT_TEXT),
+            new P("desc", "string", Words.TL_TAP_TEXT_DESC),
+            new P("id", "string", Words.TL_TAP_TEXT_ID),
+            new P("exact", "number", Words.TL_TAP_TEXT_EXACT).en("0", "1"),
+            new P("index", "number", Words.TL_TAP_TEXT_INDEX).def(0),
+            new P("direction", "string", Words.TL_SCROLLTO_DIR).en("down", "up").def("down"),
+            new P("max_scroll", "number", Words.TL_SCROLLTO_MAX).rng(1, 40).def(10),
+            new P("timeout_ms", "number", Words.TL_SCROLLTO_TIMEOUT).def(12000),
+            new P("tap", "number", Words.TL_SCROLLTO_TAP).en("0", "1").def(0),
+            new P("expect", "string", Words.TL_TAP_TEXT_EXPECT),
+            new P("expect_pkg", "string", Words.TL_EXPECT_PKG),
+            new P("ocr", "number", Words.TL_TAP_TEXT_OCR).en("0", "1"))));
+        tools.put(tool("do_chain", Words.TL_DO_CHAIN, objSchema(
+            new P("steps", "string", Words.TL_DO_CHAIN_STEPS).req(),
+            new P("stop_on_error", "number", Words.TL_DO_CHAIN_STOP).en("0", "1").def(1),
+            new P("observe", "number", Words.TL_DO_CHAIN_OBSERVE).def(0))));
+        tools.put(tool("render", Words.TL_RENDER, objSchema(
+            new P("md", "string", Words.TL_RENDER_MD),
+            new P("html", "string", Words.TL_RENDER_HTML),
+            new P("format", "string", Words.TL_RENDER_FORMAT).en("png", "html", "pdf").def("png"),
+            new P("width", "number", Words.TL_RENDER_WIDTH).def(794),
+            new P("scale", "number", Words.TL_RENDER_SCALE).rng(1, 4).def(2),
+            new P("crop", "string", Words.TL_RENDER_CROP),
+            new P("out", "string", Words.TL_RENDER_OUT),
+            new P("theme", "string", Words.TL_RENDER_THEME).en("default", "poster", "invoice").def("default"),
+            new P("style", "object", Words.TL_RENDER_STYLE))));
         } catch (Throwable t) { }
         return tools;
     }
@@ -2002,18 +2175,33 @@ public class McpServer {
         try { buildTools(); } catch (Throwable t) { }
     }
 
-    /** help 正文：不填 tool＝目录；填了＝该工具详情（说明＋参数）；名字不对＝点名并附目录。 */
+    /** 首页工具卡：只读地取一个工具的注册项（含 inputSchema 与参数说明）。没有就回 null。 */
+    public static JSONObject toolDef(String name) {
+        ensureTools();
+        return name == null ? null : TOOL_REG.get(name);
+    }
+
+    /** 12-04：带上下文的重载——App 内（首页工具卡）也要跟 note 开关一致，那里没有 MCP 请求来刷 S_CTX。 */
+    public static JSONObject toolDef(String name, Context ctx) {
+        if (ctx != null) S_CTX = ctx;
+        return toolDef(name);
+    }
+
+    /** help 正文：不填＝疑难杂症；tool=<名>＝该工具详情；tool=guide＝目录地图；名字不对＝点名并附目录。 */
     private static String helpText(String want) {
         ensureTools();
         String w = want == null ? "" : want.trim();
-        if (w.length() == 0) return indexText();
+        if (w.equals("guide")) return guideText();
+        if (w.length() == 0) return Words.HP_TRBL;   // 12-03：无参改为疑难杂症；目录回归 tools/list，名字错时才回索引
         JSONObject t = TOOL_REG.get(w);
         if (t == null) return String.format(java.util.Locale.ROOT, Words.HP_TOOL_NONE, w) + indexText();
         StringBuilder sb = new StringBuilder();
         sb.append(String.format(java.util.Locale.ROOT, Words.HP_TOOL_HEAD, w, longDesc(w, t.optString("description", ""))));
         JSONObject sc = t.optJSONObject("inputSchema");
         JSONObject props = sc == null ? null : sc.optJSONObject("properties");
-        if (props == null || props.length() == 0) { sb.append(Words.HP_TOOL_NOARG); return sb.toString(); }
+        int pc = 0;   // note 是通用参数，详情在 help tool=guide 统一讲，单工具详情里不再重复一行
+        if (props != null) { Iterator<String> ik = props.keys(); while (ik.hasNext()) if (!"note".equals(ik.next())) pc++; }
+        if (pc == 0) { sb.append(Words.HP_TOOL_NOARG); return sb.toString(); }
         String req = ",";
         JSONArray ra = sc.optJSONArray("required");
         if (ra != null) for (int i = 0; i < ra.length(); i++) req = req + ra.optString(i) + ",";
@@ -2021,6 +2209,7 @@ public class McpServer {
         Iterator<String> it = props.keys();
         while (it.hasNext()) {
             String k = it.next();
+            if ("note".equals(k)) continue;
             JSONObject p = props.optJSONObject(k);
             sb.append(String.format(java.util.Locale.ROOT, Words.HP_TOOL_ARG, k,
                     longDesc(w + "_" + k, p == null ? "" : p.optString("description", "")),
@@ -2032,24 +2221,49 @@ public class McpServer {
     /** 目录：一行一个工具（名字 ＋ 半句用途），末尾给「怎么取单个工具」与两个旁路口。 */
     private static String indexText() {
         ensureTools();
-        StringBuilder sb = new StringBuilder(Words.HP_FIRST);
+        StringBuilder sb = new StringBuilder(Words.HP_INDEX_LEAD);
         sb.append(String.format(java.util.Locale.ROOT, Words.HP_INDEX_HEAD, TOOL_REG.size()));
         Iterator<java.util.Map.Entry<String, JSONObject>> it = TOOL_REG.entrySet().iterator();
         while (it.hasNext()) {
             java.util.Map.Entry<String, JSONObject> e = it.next();
-            sb.append(String.format(java.util.Locale.ROOT, Words.HP_ITEM_LINE, e.getKey(), brief(e.getValue().optString("description", ""))));
+            // 索引取 TL 短描述（第一行即一句话用途）：TD 的首行是标题，放索引里不说明工具干什么
+            String one = e.getValue().optString("description", "");
+            int nl2 = one.indexOf((char) 10);
+            if (nl2 > 0) one = one.substring(0, nl2);   // 去掉自动加的「细节 help:x」那一行
+            sb.append(String.format(java.util.Locale.ROOT, Words.HP_ITEM_LINE, e.getKey(), brief(one)));
         }
-        return sb.append(Words.HP_INDEX_POINT).append(Words.HP_MAP).append(Words.HP_INDEX_TAIL).toString();
+        return sb.append(Words.HP_INDEX_POINT).append(Words.HP_INDEX_GUIDE).toString();
     }
 
-    /** 半句用途：取说明开头到第一个分隔符，最多 18 字（目录要短）。 */
-    /** 目录一行的半句用途：说明本身就是一行，最多 34 字。 */
+    /** 完整须知与路径地图：目录页只留索引，这两段挪到这里，省的是每次找工具都要重读一遍。 */
+    private static String guideText() {
+        return Words.HP_FIRST + (S_NOTE ? Words.HP_NOTE_LINE : "") + Words.HP_MAP + Words.HP_INDEX_TAIL;
+    }
+
+    /** 目录一行的半句用途：只取第一行，按标点截到 44 字内，别把句子切一半。 */
     private static String brief(String d) {
         if (d == null) return "";
         String s = d.trim();
-        int ip = s.indexOf("，help tool=");
-        if (ip > 0) s = s.substring(0, ip);   // ★77.6：目录行不带"详见"后缀（那截半句难看）
-        return s.length() > 44 ? s.substring(0, 44) : s;   // ★78：34→44（好让 build 那行工序写全 check→new→start→status→install）
+        int nl = s.indexOf((char) 10);
+        if (nl > 0) s = s.substring(0, nl);   // 只取第一行：多行说明在目录里会断成两截，看着像多出几个工具
+        int ip = s.indexOf("help tool=");
+        if (ip > 0) s = s.substring(0, ip);
+        if (s.length() > 44) {
+            int cut = -1;
+            for (int i = 0; i < 44; i++) {   // 先找句末，切在它后面，半句才完整
+                char ch = s.charAt(i);
+                if (ch == (char) 0x3002 || ch == (char) 0xFF01 || ch == (char) 0xFF1F) { cut = i + 1; break; }
+            }
+            if (cut < 0) {
+                for (int i = 43; i >= 14; i--) {   // 没有句末就找逗号顿号，切在它前面
+                    char ch = s.charAt(i);
+                    if (ch == (char) 0xFF0C || ch == (char) 0xFF1B || ch == (char) 0xFF1A || ch == (char) 0x3001 || ch == (char) 0xFF09 || ch == 32) { cut = i; break; }
+                }
+            }
+            if (cut < 0) cut = 44;
+            s = s.substring(0, cut);
+        }
+        return s;
     }
 
     /** 46 号单：失败回话统一带指路（与 help 同源、一处维护）——模型报错时必读这句。 */

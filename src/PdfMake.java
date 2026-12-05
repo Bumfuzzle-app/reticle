@@ -15,6 +15,8 @@ import android.text.Spanned;
 import android.text.StaticLayout;
 import android.text.TextPaint;
 import android.text.style.StyleSpan;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -55,11 +57,28 @@ public class PdfMake {
     public static volatile int lastPages = 0;
     public static volatile long lastBytes = 0;
     public static volatile String lastFont = "";
+    static volatile String curKey = "";   // 1.1.51：这一份 PDF 用的是哪套字体库 key，粗体跟着它走
     public static volatile String lastTheme = "default";
     public static volatile int lastLinks = 0;
+    public static volatile int lastStyleKeys = 0;
+    static volatile String lastFontErr = null;
+    static volatile Typeface BOLD = null;
+    static volatile String lastBold = "假（系统合成）";
+    static volatile String lastBoldErr = null;
     static File baseDir;
 
     static Theme th = Theme.of("default");
+
+    /** 行内加粗：有真粗体就换字体，没有就退回系统合成加粗（与 StyleSpan 同一个效果） */
+    static class BoldSpan extends android.text.style.MetricAffectingSpan {
+        @Override public void updateDrawState(TextPaint tp) { applyBold(tp); }
+        @Override public void updateMeasureState(TextPaint tp) { applyBold(tp); }
+    }
+
+    static void applyBold(TextPaint tp) {
+        if (BOLD != null) tp.setTypeface(BOLD);
+        else tp.setTypeface(Typeface.create(tp.getTypeface(), Typeface.BOLD));
+    }
 
     static class Block {
         int type;
@@ -75,8 +94,16 @@ public class PdfMake {
      * 一套版式：字号、行距、留白、颜色、页眉页脚。
      * 加一套新主题＝在 of() 里加一个分支；排版逻辑不用动。
      */
+    /**
+     * 一套版式：字号、行距、留白、颜色、页眉页脚。
+     * 加一套新主题＝在 of() 里加一个分支；排版逻辑不用动。
+     * 逐项覆盖＝apply(style)：style 只是薄壳，键名与字段一一对应，见 Words.TD_RENDER_STYLE。
+     */
     static class Theme {
         String name = "default";
+        String fontPath = null;      // style.font 指定的真字体路径；null＝按原顺序找（运行目录 → 系统）
+        String boldMode = "auto";    // auto＝装了用户粗体就用真，没装仍走假（与老版逐字节同）
+        String fontBoldPath = null;  // style.fontBold 指定的粗体路径
 
         int mt = 64, mb = 64, ml = 56, mr = 56;
 
@@ -118,7 +145,6 @@ public class PdfMake {
 
         int imgGap = 10;
         int linkColor = 0xFF2A5C8A;
-        boolean linkUnder = true;
 
         static Theme of(String n) {
             Theme t = new Theme();
@@ -173,6 +199,239 @@ public class PdfMake {
 
             return null;
         }
+
+        // ───────────────────── style 逐项覆盖 ─────────────────────
+
+        /** 这一轮真的读到的键；用来抓拼错的字段名，拼错不报会让人以为生效了 */
+        private final java.util.HashSet<String> seen = new java.util.HashSet<String>();
+        /** 成功应用的键数，给返回文案用 */
+        int applied = 0;
+        private int hits = 0;
+
+        /** 覆盖一遍；返回 null 表示成功，否则是给用户看的中文原因（以「风格」开头，MCP 据此判失败） */
+        String apply(JSONObject o) {
+            StringBuilder err = new StringBuilder();
+            seen.clear();
+            hits = 0;
+            fontPath = null;
+
+            mt = inum(o, "marginTop", mt, 0, 300, err);
+            mb = inum(o, "marginBottom", mb, 0, 300, err);
+            ml = inum(o, "marginLeft", ml, 0, 300, err);
+            mr = inum(o, "marginRight", mr, 0, 300, err);
+
+            bodySize = fnum(o, "bodySize", bodySize, 5, 96, err);
+            bodyMult = fnum(o, "bodyMult", bodyMult, 0.8f, 5f, err);
+            bodyColor = col(o, "bodyColor", bodyColor, err);
+
+            six(o, "hSize", err);
+            hMult = fnum(o, "hMult", hMult, 0.8f, 5f, err);
+            hColor = col(o, "hColor", hColor, err);
+            hSpTop1 = inum(o, "hTop1", hSpTop1, 0, 200, err);
+            hSpTop2 = inum(o, "hTop2", hSpTop2, 0, 200, err);
+            hSpTopOther = inum(o, "hTopOther", hSpTopOther, 0, 200, err);
+            hSpBot1 = inum(o, "hBottom1", hSpBot1, 0, 200, err);
+            hSpBotOther = inum(o, "hBottomOther", hSpBotOther, 0, 200, err);
+            hCenter1 = flag(o, "hCenter1", hCenter1, err);
+            hCenter2 = flag(o, "hCenter2", hCenter2, err);
+            orphan = inum(o, "orphan", orphan, 0, 400, err);
+
+            pSpTop = inum(o, "pTop", pSpTop, 0, 200, err);
+            pSpBot = inum(o, "pBottom", pSpBot, 0, 200, err);
+            liSpTop = inum(o, "liTop", liSpTop, 0, 200, err);
+            liSpBot = inum(o, "liBottom", liSpBot, 0, 200, err);
+            liIndent = inum(o, "liIndent", liIndent, 0, 200, err);
+            liIndentStep = inum(o, "liIndentStep", liIndentStep, 0, 200, err);
+
+            quoteSize = fnum(o, "quoteSize", quoteSize, 5, 96, err);
+            quoteMult = fnum(o, "quoteMult", quoteMult, 0.8f, 5f, err);
+            quoteColor = col(o, "quoteColor", quoteColor, err);
+            quoteBar = col(o, "quoteBar", quoteBar, err);
+            quoteGap = inum(o, "quoteGap", quoteGap, 0, 100, err);
+
+            codeBg = col(o, "codeBg", codeBg, err);
+            codeColor = col(o, "codeColor", codeColor, err);
+            codeSize = fnum(o, "codeSize", codeSize, 5, 96, err);
+            codeMult = fnum(o, "codeMult", codeMult, 0.8f, 5f, err);
+            codePad = inum(o, "codePad", codePad, 0, 200, err);
+            codeGap = inum(o, "codeGap", codeGap, 0, 100, err);
+
+            tableHeadBg = col(o, "tableHeadBg", tableHeadBg, err);
+            tableLine = col(o, "tableLine", tableLine, err);
+            tableColor = col(o, "tableColor", tableColor, err);
+            tableSize = fnum(o, "tableSize", tableSize, 5, 96, err);
+            tableMult = fnum(o, "tableMult", tableMult, 0.8f, 5f, err);
+            tablePadX = inum(o, "tablePadX", tablePadX, 0, 100, err);
+            tablePadY = inum(o, "tablePadY", tablePadY, 0, 100, err);
+            tableMinW = inum(o, "tableMinW", tableMinW, 10, 400, err);
+            tableMinStart = inum(o, "tableMinStart", tableMinStart, 0, 400, err);
+            tableGap = inum(o, "tableGap", tableGap, 0, 100, err);
+            tableGapBot = inum(o, "tableGapBottom", tableGapBot, 0, 100, err);
+
+            hrColor = col(o, "hrColor", hrColor, err);
+            hrGap = inum(o, "hrGap", hrGap, 0, 100, err);
+
+            header = flag(o, "header", header, err);
+            headerColor = col(o, "headerColor", headerColor, err);
+            headerLine = col(o, "headerLine", headerLine, err);
+            headerSize = fnum(o, "headerSize", headerSize, 4, 40, err);
+            footer = flag(o, "footer", footer, err);
+            footerColor = col(o, "footerColor", footerColor, err);
+            footerSize = fnum(o, "footerSize", footerSize, 4, 40, err);
+
+            imgGap = inum(o, "imgGap", imgGap, 0, 100, err);
+            linkColor = col(o, "linkColor", linkColor, err);
+
+            String fp = str(o, "font", err);
+            if (fp != null) fontPath = fp;
+
+            String bm = str(o, "bold", err);
+            if (bm != null) {
+                String bk = bm.trim().toLowerCase(Locale.ROOT);
+                if (bk.equals("real") || bk.equals("true") || bk.equals("1")) boldMode = "real";
+                else if (bk.equals("fake") || bk.equals("false") || bk.equals("0")) boldMode = "fake";
+                else if (bk.equals("auto")) boldMode = "auto";
+                else err.append("bold 只认 auto fake 或 real，现在是 ").append(bm).append('\n');
+            }
+            String fbp = str(o, "fontBold", err);
+            if (fbp != null) fontBoldPath = fbp;
+
+            if (err.length() > 0) return "风格参数有误：\n" + err;
+            java.util.Iterator<String> it = o.keys();
+            while (it.hasNext()) {
+                String k = it.next();
+                if (!seen.contains(k)) err.append("不认这个字段：").append(k).append('\n');
+            }
+            if (err.length() > 0)
+                return "风格参数有误，键名表见 help tool=render，只认 Theme 里的那些：\n" + err;
+            applied = hits;
+            return null;
+        }
+
+        private static String n2(double d) {
+            if (d == Math.floor(d) && Math.abs(d) < 1e9) return String.valueOf((long) d);
+            return String.format(Locale.ROOT, "%.2f", d);
+        }
+
+        private int inum(JSONObject o, String k, int cur, float lo, float hi, StringBuilder err) {
+            seen.add(k);
+            if (!o.has(k)) return cur;
+            float v = fnum(o, k, cur, lo, hi, err);
+            return Math.round(v);
+        }
+
+        private float fnum(JSONObject o, String k, float cur, float lo, float hi, StringBuilder err) {
+            seen.add(k);
+            if (!o.has(k)) return cur;
+            Object v = o.opt(k);
+            if (v == null || v == JSONObject.NULL) return cur;
+            hits++;
+            double d;
+            if (v instanceof Number) {
+                d = ((Number) v).doubleValue();
+            } else if (v instanceof String) {
+                try { d = Double.parseDouble(((String) v).trim()); }
+                catch (Throwable t) { err.append(k).append(" 要给数字，现在是 ").append(v).append('\n'); return cur; }
+            } else {
+                err.append(k).append(" 要给数字，现在是 ").append(v).append('\n');
+                return cur;
+            }
+            if (!(d >= lo && d <= hi)) {
+                err.append(k).append(" 要在 ").append(n2(lo)).append(" 到 ").append(n2(hi))
+                   .append(" 之间，现在是 ").append(n2(d)).append('\n');
+                return cur;
+            }
+            return (float) d;
+        }
+
+        private boolean flag(JSONObject o, String k, boolean cur, StringBuilder err) {
+            seen.add(k);
+            if (!o.has(k)) return cur;
+            Object v = o.opt(k);
+            if (v == null || v == JSONObject.NULL) return cur;
+            hits++;
+            if (v instanceof Boolean) return ((Boolean) v).booleanValue();
+            if (v instanceof Number) return ((Number) v).intValue() != 0;
+            String s = String.valueOf(v).trim().toLowerCase(Locale.ROOT);
+            if (s.equals("true") || s.equals("1") || s.equals("yes") || s.equals("on")) return true;
+            if (s.equals("false") || s.equals("0") || s.equals("no") || s.equals("off")) return false;
+            err.append(k).append(" 要给 true 或 false，现在是 ").append(v).append('\n');
+            return cur;
+        }
+
+        private int col(JSONObject o, String k, int cur, StringBuilder err) {
+            seen.add(k);
+            if (!o.has(k)) return cur;
+            Object v = o.opt(k);
+            if (v == null || v == JSONObject.NULL) return cur;
+            hits++;
+            if (v instanceof Number) {
+                long n = ((Number) v).longValue();
+                if (n >= 0L && n <= 0xFFFFFFFFL) return (int) n;
+                err.append(k).append(" 颜色超出范围，要给 #RRGGBB 或 #AARRGGBB\n");
+                return cur;
+            }
+            String s = String.valueOf(v).trim();
+            if (s.startsWith("#")) s = s.substring(1);
+            else if (s.startsWith("0x") || s.startsWith("0X")) s = s.substring(2);
+            if (s.length() == 3) {
+                StringBuilder x = new StringBuilder("FF");
+                for (int i = 0; i < 3; i++) x.append(s.charAt(i)).append(s.charAt(i));
+                s = x.toString();
+            } else if (s.length() == 6) {
+                s = "FF" + s;
+            }
+            if (s.length() == 8) {
+                long n = 0;
+                boolean ok = true;
+                for (int i = 0; i < 8; i++) {
+                    int dv = Character.digit(s.charAt(i), 16);
+                    if (dv < 0) { ok = false; break; }
+                    n = (n << 4) | dv;
+                }
+                if (ok) return (int) n;
+            }
+            err.append(k).append(" 颜色要给 #RRGGBB 或 #AARRGGBB，现在是 ").append(v).append('\n');
+            return cur;
+        }
+
+        private String str(JSONObject o, String k, StringBuilder err) {
+            seen.add(k);
+            if (!o.has(k)) return null;
+            Object v = o.opt(k);
+            if (v == null || v == JSONObject.NULL) return null;
+            hits++;
+            String s = String.valueOf(v).trim();
+            if (s.length() == 0) return null;
+            return s;
+        }
+
+        /** hSize 一组六个，对应 h1 到 h6；给几个覆盖几个 */
+        private void six(JSONObject o, String k, StringBuilder err) {
+            seen.add(k);
+            if (!o.has(k)) return;
+            Object v = o.opt(k);
+            if (v == null || v == JSONObject.NULL) return;
+            hits++;
+            if (!(v instanceof JSONArray)) {
+                err.append("hSize 要给六个数字的数组，对应 h1 到 h6\n");
+                return;
+            }
+            JSONArray a = (JSONArray) v;
+            for (int i = 0; i < 6 && i < a.length(); i++) {
+                Object e = a.opt(i);
+                if (!(e instanceof Number)) {
+                    err.append("hSize 第 ").append(i + 1).append(" 个要给数字\n");
+                    continue;
+                }
+                double d = ((Number) e).doubleValue();
+                if (!(d >= 5 && d <= 96)) {
+                    err.append("hSize 第 ").append(i + 1).append(" 个要在 5 到 96 之间\n");
+                    continue;
+                }
+                hSize[i] = (float) d;
+            }
+        }
     }
 
     // ───────────────────────── 入口 ─────────────────────────
@@ -182,13 +441,28 @@ public class PdfMake {
     }
 
     public static String build(Context ctx, String md, int width, File out, String theme) {
-        lastPages = 0; lastBytes = 0; lastFont = ""; lastLinks = 0;
+        return build(ctx, md, width, out, theme, null);
+    }
+
+    /** style＝逐项覆盖主题的一层薄壳，见 Theme.apply；给 null 或空对象＝与只有 theme 时一个样 */
+    public static String build(Context ctx, String md, int width, File out, String theme, JSONObject style) {
+        lastPages = 0; lastBytes = 0; lastFont = ""; lastLinks = 0; lastFontErr = null; lastStyleKeys = 0;
         Theme t = Theme.of(theme);
         if (t == null)
             return "主题只认 default / poster / invoice（现在是 " + theme + "）";
+        if (style != null && style.length() > 0) {
+            String se = t.apply(style);
+            if (se != null) return se;
+            lastStyleKeys = t.applied;
+        }
         th = t;
         lastTheme = t.name;
         MT = t.mt; MB = t.mb; ML = t.ml; MR = t.mr;
+        BOLD = null;
+        lastBoldErr = null;
+        lastBold = Words.RP_BOLD_FAKE;
+        curKey = keyForTheme(ctx, t);
+        boldPick(ctx, t);   // 1.1.51：粗体跟着 curKey 那套走，没同族粗体时 auto 仍走假
 
         baseDir = Home.get(ctx);
         List<Block> blocks = parse(md);
@@ -196,14 +470,17 @@ public class PdfMake {
 
         Typeface tf;
         try {
-            tf = typeface(ctx);
+            tf = typeface(ctx, t.fontPath);
         } catch (Throwable e) {
             return "取字体失败：" + e;
         }
+        if (tf == null) return lastFontErr == null ? "取字体失败" : lastFontErr;
 
         int W = (int) Math.round(width * 0.75f);
         if (W < 400) W = 400;
         if (W > 1050) W = 1050;
+        if (W - ML - MR < 120)
+            return "风格参数有误：marginLeft 加 marginRight 太大，A4 版心只剩 " + (W - ML - MR) + " pt";
 
         PdfDocument doc = new PdfDocument();
         Pager pg = new Pager(doc, tf, W, title);
@@ -241,11 +518,97 @@ public class PdfMake {
         "/system/fonts/NotoSansCJK-Regular.ttf",
     };
 
-    static Typeface typeface(Context ctx) {
-        File user = new File(Home.get(ctx), "fonts/pdf.ttf");
-        if (user.isFile() && user.length() > 100000) {
-            lastFont = "运行时字体（fonts/pdf.ttf）";
-            try { return Typeface.createFromFile(user); } catch (Throwable t) { }
+    /** 主题里的 fontPath 对应哪个字库 key；空串＝不是预设（自定义路径或没指定） */
+    static String keyForTheme(Context ctx, Theme t) {
+        if (t.fontPath != null && t.fontPath.length() > 0) {
+            Fonts.Preset p = Fonts.byKey(t.fontPath);
+            return p != null ? p.key : "";
+        }
+        return Fonts.currentKey(ctx);
+    }
+
+    /** 文件属于哪套的显示名：预设给中文名，自定义槽给「自定义」，其余给文件名 */
+    static String fontLabel(Context ctx, File f) {
+        if (f == null) return "";
+        String path = f.getAbsolutePath();
+        for (int i = 0; i < Fonts.PRESETS.length; i++) {
+            Fonts.Preset p = Fonts.PRESETS[i];
+            if (path.equals(Fonts.libReg(ctx, p.key).getAbsolutePath())
+                    || path.equals(Fonts.libBold(ctx, p.key).getAbsolutePath())) return p.name;
+        }
+        if (path.equals(Fonts.reg(ctx).getAbsolutePath())
+                || path.equals(Fonts.bold(ctx).getAbsolutePath())) return Words.CF_LIB_STATE_CUSTOM;
+        return f.getName();
+    }
+
+    /**
+     * 粗体：显式 fontBold 优先；否则按当前这套（curKey）找同族粗体；
+     * 库里没有同族粗体时退回系统那两颗同族粗体，real 档用它，auto 档根本不会走到这里。
+     */
+    static Typeface boldTypeface(Context ctx, String fp) {
+        File f = null;
+        if (fp != null && fp.length() > 0) {
+            f = Fonts.resolve(ctx, fp, true);
+            if (f == null || !f.isFile()) {
+                lastBold = String.format(Locale.ROOT, Words.RP_BOLD_MISS_FMT, fp.trim());
+                return null;
+            }
+        } else {
+            f = Fonts.boldFor(ctx, curKey);
+            if (f == null) {
+                for (int i = 0; i < Fonts.SYS_BOLD.length; i++) {
+                    File s = new File(Fonts.SYS_BOLD[i]);
+                    if (s.isFile() && s.length() > 100000) { f = s; break; }
+                }
+            }
+        }
+        if (f == null) { lastBold = Words.RP_BOLD_NONE; return null; }
+        try {
+            Typeface tf = Typeface.createFromFile(f);
+            if (tf != null) {
+                String who = fontLabel(ctx, f);
+                lastBold = Fonts.staticTtf(f)
+                        ? String.format(Locale.ROOT, Words.RP_BOLD_REAL_FMT, who)
+                        : String.format(Locale.ROOT, Words.RP_BOLD_SOFT_FMT, who);
+                return tf;
+            }
+        } catch (Throwable t) { }
+        lastBold = String.format(Locale.ROOT, Words.RP_BOLD_BAD_FMT, fontLabel(ctx, f));
+        return null;
+    }
+
+    /**
+     * 常规体：style.font 认预设名（song）、相对运行目录的路径、绝对路径；空则用默认那套。
+     * 读不到一律报错，不悄悄退回系统字体。
+     */
+    static Typeface typeface(Context ctx, String fp) {
+        if (fp != null && fp.length() > 0) {
+            String s = fp.trim();
+            Fonts.Preset p = Fonts.byKey(s);
+            File f = Fonts.resolve(ctx, s, false);
+            if (f == null || !f.isFile()) {
+                lastFontErr = p != null
+                        ? String.format(Locale.ROOT, Words.RP_FONT_NOT_INSTALLED_FMT, p.name)
+                        : String.format(Locale.ROOT, Words.RP_FONT_UNKNOWN_FMT, s, Fonts.keysLine());
+                return null;
+            }
+            if (f.length() < 100000) {
+                lastFontErr = "字体文件过小，不像是中文 TrueType：" + f.getAbsolutePath();
+                return null;
+            }
+            try {
+                Typeface tf = Typeface.createFromFile(f);
+                if (tf != null) { lastFont = "指定字体（" + fontLabel(ctx, f) + "）"; return tf; }
+            } catch (Throwable t) { }
+            lastFontErr = "字体读不进来（多半不是静态 TrueType）：" + f.getAbsolutePath();
+            return null;
+        }
+        File user = Fonts.defaultReg(ctx);
+        if (user != null) {
+            try {
+                Typeface tf = Typeface.createFromFile(user);
+                if (tf != null) { lastFont = "默认字体（" + fontLabel(ctx, user) + "）"; return tf; }
+            } catch (Throwable t) { }
         }
         for (int i = 0; i < SYS_TTF.length; i++) {
             File f = new File(SYS_TTF[i]);
@@ -448,7 +811,7 @@ public class PdfMake {
                 if (e > i + 2) {
                     int st = sb.length();
                     sb.append(brk(s.substring(i + 2, e), lim));
-                    sb.setSpan(new StyleSpan(Typeface.BOLD), st, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    sb.setSpan(new BoldSpan(), st, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                     i = e + 2;
                     run = 0;
                     continue;
@@ -526,14 +889,14 @@ public class PdfMake {
         StaticLayout lay(CharSequence cs, float size, int w, float mult, int color, boolean bold) {
             return lay(cs, size, w, mult, color, bold, Layout.Alignment.ALIGN_NORMAL);
         }
-
         StaticLayout lay(CharSequence cs, float size, int w, float mult, int color, boolean bold, Layout.Alignment al) {
             TextPaint tp = new TextPaint(Paint.ANTI_ALIAS_FLAG);
             tp.setTypeface(tf);
             tp.setTextSize(size);
             tp.setColor(color);
             tp.linkColor = th.linkColor;
-            tp.setFakeBoldText(bold);
+            if (bold && BOLD != null) tp.setTypeface(BOLD);
+            else tp.setFakeBoldText(bold);
             if (w < 24) w = 24;
             StaticLayout.Builder b = StaticLayout.Builder.obtain(cs, 0, cs.length(), tp, w);
             b.setLineSpacing(0f, mult);
@@ -1132,5 +1495,16 @@ public class PdfMake {
         }
         sb.append(')');
         return sb.toString();
+    }
+
+    /** 粗体档案，1.1.50：real 一定用真；auto 只在装了用户粗体时用真，没装就保持老的假粗体（输出与旧版逐字节相同） */
+    /** 粗体档案，1.1.51：real 一定用真；auto 只在这套有同族粗体或显式给了 fontBold 时用真 */
+    static void boldPick(Context ctx, Theme t) {
+        BOLD = null;
+        if ("real".equals(t.boldMode)) { BOLD = boldTypeface(ctx, t.fontBoldPath); return; }
+        if (!"auto".equals(t.boldMode)) return;
+        boolean has = t.fontBoldPath != null && t.fontBoldPath.length() > 0;
+        if (!has) has = Fonts.boldFor(ctx, curKey) != null;
+        if (has) BOLD = boldTypeface(ctx, t.fontBoldPath);
     }
 }

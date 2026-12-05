@@ -30,8 +30,8 @@ import android.os.IBinder;
  */
 public class WatchdogService extends Service {
 
-    /** 前台通知编号＝大通知同一条（86 号单前是 2，与眼线 9 分开；现在三条并一条）。 */
-    public static final int NID = Notifier.EYE_ID;   // 86 号单：与「大通知」同一条（原来是 2，三条并一条）
+    /** 12-03：前台通知不再固定——「助手在线」开着绑它，否则绑看门狗那条，都关时绑占位那条。
+     *  绑哪条由 Notifier.upForeground 决定，这里不再自己画通知。 */
 
     /** 37 号单：上线那条日志只在状态变化时写一次（同一实例只写一条），免得刷屏。 */
     private static volatile boolean upLogged = false;
@@ -61,6 +61,9 @@ public class WatchdogService extends Service {
         try { if (isUserStopped(c)) return; } catch (Throwable t) { }
         try {
             Intent i = new Intent(c, WatchdogService.class);
+            // 12-03：两条常驻通知都关时没有前台通知可绑，就走普通启动——
+            // 否则 startForegroundService 立的 5 秒期限没人兑现，系统直接杀进程。
+            if (!Notifier.keepOnline(c) && !Notifier.keepWd(c)) { c.startService(i); return; }
             if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i); else c.startService(i);
         } catch (Throwable t) {
             try { c.startService(new Intent(c, WatchdogService.class)); } catch (Throwable t2) { }
@@ -109,6 +112,14 @@ public class WatchdogService extends Service {
         super.onTaskRemoved(rootIntent);
     }
 
+    /** 12-03：没有任何前台通知可绑时，也得给 startForegroundService 一个交代，
+     *  否则 5 秒后抛 ForegroundServiceDidNotStartInTime 把进程带走
+     *  （22:50:46／22:51:49 两条崩溃栈都是这条）。挂占位通知再立刻撤掉。 */
+    private void satisfyFgs() {
+        try { startForeground(Notifier.HOLD_ID, Notifier.buildHold(this)); } catch (Throwable t) { }
+        try { stopForeground(true); } catch (Throwable t) { }
+    }
+
     /** 52 号单 ③：内存自保的主接入点——系统主动喊话，转给 MemGuard。 */
     @Override public void onTrimMemory(int level) {
         super.onTrimMemory(level);
@@ -119,14 +130,16 @@ public class WatchdogService extends Service {
         // 52 号单：说过"停"就不再起来（sticky 被系统拉起、或别处调 ensure 时都走这儿挡一道）。
         if (isUserStopped(this)) {
             try { A11yWatchdog.log(this, "服务被拉起，但「用户已停」⇒ 立刻退下（不自动回来）"); } catch (Throwable t) { }
+            satisfyFgs();   // 12-03：退下之前先把前台契约兑掉，不然系统按超时杀进程
             try { stopSelf(); } catch (Throwable t) { }
             return;
         }
-        try { channel(); } catch (Throwable t) { }
         try {
-            startForeground(NID, buildNote());
-            Boot.mark(this, "t2", "startForeground 返回成功（通知 " + NID + "）");   // 86.5
-            if (!upLogged) { upLogged = true; A11yWatchdog.log(this, "前台服务已上线（通知 " + NID + "）"); }
+            int nid = Notifier.upForeground(this);
+            if (nid == 0) satisfyFgs();   // 12-03：两条都关＝没有前台通知，兜一次契约
+            else if (nid < 0) throw new IllegalStateException("没有可绑的通知");
+            Boot.mark(this, "t2", "startForeground 返回成功（通知 " + nid + "）");   // 86.5
+            if (!upLogged) { upLogged = true; A11yWatchdog.log(this, "前台服务已上线（通知 " + nid + "）"); }
         } catch (Throwable t) {
             Boot.mark(this, "t2", "startForeground 失败：" + t);   // 86.5：失败要留异常原文
             A11yWatchdog.log(this, "前台服务启动失败：" + t);
@@ -137,22 +150,8 @@ public class WatchdogService extends Service {
         try { Notifier.resumeIsland(this); } catch (Throwable t) { }
     }
 
-    /** 86 号单：前台服务不再自己画通知——大通知那份（折叠＋列表＋守护）由 Notifier 统一构建，
-     *  同一条 id＝9、同渠道 CH_STAT。内存档位那句拼在「守护」行后面。 */
-    private Notification buildNote() {
-        return Notifier.buildMain(this);
-    }
-
     /** 52 号单：内存档位变了 → 只刷那条通知（不新建第二条、不响不震）。 */
     static void refreshNote(Context ctx) {
         try { Notifier.showNow(ctx); } catch (Throwable t) { }
-    }
-    private void channel() {
-        if (Build.VERSION.SDK_INT < 26) return;
-        NotificationManager m = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-        if (m == null) return;
-        NotificationChannel a = new NotificationChannel(Notifier.CH_STAT, Words.NT_CH_STAT, NotificationManager.IMPORTANCE_LOW);
-        a.setDescription(Words.NT_CH_STAT_D);
-        m.createNotificationChannel(a);
     }
 }

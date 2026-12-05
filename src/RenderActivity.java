@@ -45,6 +45,7 @@ public class RenderActivity extends Activity {
     static final int MAX_H = 16000;                  // 单张位图高度上限（防 OOM 的最后一道闸）
     static final int CANVAS_CSS_H = 2200;            // 首屏名义高 × sScale＝首屏物理高
     static final int MAX_TOTAL_PX = 32000;           // 成品总高上限，物理 px
+    static final int CROP_PAD = 8;                  // auto 裁切四周留的边距，物理 px
     static final long MEM_BUDGET = 160L * 1048576L;  // 成品位图内存预算
     static final String MARK = "position:absolute;top:0;left:0;width:12px;height:100px;"
                              + "background:#000;z-index:2147483647";
@@ -53,14 +54,21 @@ public class RenderActivity extends Activity {
                               + "background:#fff;z-index:2147483647";
 
     static volatile String sMd, sHtml, sOutAbs, sErr, sNote, sTheme;
-    static volatile int sWidth, sScale, sOutW, sOutH, sSegs;
+    static volatile int sWidth, sScale, sOutW, sOutH, sFromW, sFromH, sSegs;
+    static volatile int[] sCropBox;
+    static volatile boolean sCropAuto;
     static volatile CountDownLatch sLatch;
     static volatile boolean sStarted;
     public static volatile String sDebug = "";
 
     /** 不给主题＝default（老调用输出不变）。 */
     public static String render(Context ctx, String md, String html, int width, int scale, String outAbs) {
-        return render(ctx, md, html, width, scale, outAbs, "default");
+        return render(ctx, md, html, width, scale, outAbs, "default", null, false);
+    }
+
+    /** 不带裁切，老调用输出不变。 */
+    public static String render(Context ctx, String md, String html, int width, int scale, String outAbs, String theme) {
+        return render(ctx, md, html, width, scale, outAbs, theme, null, false);
     }
 
     /**
@@ -68,13 +76,15 @@ public class RenderActivity extends Activity {
      * 坑：App 在后台时系统会拦掉 Activity 启动（vivo 尤其），
      * 表现为「谁也不报错、干等 40 秒」。所以起窗口后先等 2.5 秒，看它有没有真的创建。
      */
-    public static String render(Context ctx, String md, String html, int width, int scale, String outAbs, String theme) {
+    public static String render(Context ctx, String md, String html, int width, int scale, String outAbs, String theme, int[] cropBox, boolean cropAuto) {
         sMd = md == null ? "" : md;
         sTheme = theme == null ? "default" : theme;
         sHtml = html == null ? "" : html;
         sOutAbs = outAbs;
         sWidth = width; sScale = scale;
         sErr = null; sNote = null; sOutW = 0; sOutH = 0; sSegs = 1;
+        sFromW = 0; sFromH = 0;
+        sCropBox = cropBox; sCropAuto = cropAuto;
         sStarted = false;
         final CountDownLatch latch = new CountDownLatch(1);
         sLatch = latch;
@@ -150,7 +160,7 @@ public class RenderActivity extends Activity {
                 }
             });
 
-            String doc = (sHtml != null && sHtml.length() > 0) ? sHtml : template(sWidth, sTheme);
+            String doc = (sHtml != null && sHtml.length() > 0) ? sHtml : template(sWidth, sTheme, sScale / getResources().getDisplayMetrics().density);
             wv.loadDataWithBaseURL("file:///android_asset/render/", doc, "text/html", "utf-8", null);
 
             new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
@@ -169,9 +179,10 @@ public class RenderActivity extends Activity {
         return "base.css";
     }
 
-    static String template(int w, String theme) {
+    static String template(int w, String theme, float cssScale) {
+        String sc = String.format(java.util.Locale.ROOT, "%.4f", cssScale);
         return "<!DOCTYPE html><html><head><meta charset=\"utf-8\">"
-            + "<meta name=\"viewport\" content=\"width=" + w + ",initial-scale=1,maximum-scale=1\">"
+            + "<meta name=\"viewport\" content=\"width=" + w + ",initial-scale=" + sc + ",maximum-scale=" + sc + ",minimum-scale=" + sc + "\">"
             + "<link rel=\"stylesheet\" href=\"" + cssFor(theme) + "\"></head><body>"
             + "<div id=\"__m\" style=\"" + MARK + "\"></div>"
             + "<div id=\"__s\" style=\"" + MARK2 + "\"></div>"
@@ -413,6 +424,39 @@ public class RenderActivity extends Activity {
                 out = Bitmap.createBitmap(big, 0, 0, bigW, cut);
                 try { big.recycle(); } catch (Throwable t) { }
             }
+            int ow = bigW, oh = cut;
+            sFromW = bigW; sFromH = cut;
+            if (sCropAuto || sCropBox != null) {
+                int[] box = null;
+                if (sCropBox != null) {
+                    int cx = sCropBox[0], cy = sCropBox[1], cw = sCropBox[2], ch = sCropBox[3];
+                    if ((long) cx + cw > bigW || (long) cy + ch > cut) {
+                        sErr = "裁切参数有误：crop=" + cx + "," + cy + "," + cw + "," + ch
+                             + " 超出画面，这张图是 " + bigW + "×" + cut + "（x+w 不超过宽，y+h 不超过高）";
+                        done = true;
+                        try { if (out != big) out.recycle(); } catch (Throwable t) { }
+                        return;
+                    }
+                    box = sCropBox;
+                } else {
+                    box = autoBox(out, bigW, cut);
+                    if (box == null)
+                        sNote = (sNote == null ? "" : sNote + "；") + "整张都是背景色，没有可裁的边";
+                }
+                if (box != null && (box[0] != 0 || box[1] != 0 || box[2] != bigW || box[3] != cut)) {
+                    try {
+                        Bitmap sub = Bitmap.createBitmap(out, box[0], box[1], box[2], box[3]);
+                        try { out.recycle(); } catch (Throwable t) { }
+                        out = sub;
+                        ow = box[2]; oh = box[3];
+                    } catch (Throwable t) {
+                        sErr = "裁切失败：内存不够裁这张 " + bigW + "×" + cut + " 的图，调小 scale 或 width 再试";
+                        done = true;
+                        try { if (out != big) out.recycle(); } catch (Throwable t2) { }
+                        return;
+                    }
+                }
+            }
             File f = new File(sOutAbs);
             File p = f.getParentFile();
             if (p != null) p.mkdirs();
@@ -420,7 +464,7 @@ public class RenderActivity extends Activity {
             out.compress(Bitmap.CompressFormat.PNG, 100, fo);
             fo.close();
             try { out.recycle(); } catch (Throwable t) { }
-            sOutW = bigW; sOutH = cut;
+            sOutW = ow; sOutH = oh;
             sErr = null;
             done = true;
         } catch (Throwable t) {
@@ -450,5 +494,66 @@ public class RenderActivity extends Activity {
         try { if (big != null) big.recycle(); } catch (Throwable t) { }
         try { if (probe != null) probe.recycle(); } catch (Throwable t) { }
         super.onDestroy();
+    }
+
+    /** 四边扫背景色，返回要留下的矩形 {x,y,w,h}；整张同色回 null。背景色取四角多数色。 */
+    static int[] autoBox(Bitmap b, int w, int h) {
+        if (w < 3 || h < 3) return null;
+        int bg = cornerColor(b, w, h);
+        int[] row = new int[w];
+        int stepX = 1;   // 不采样：列表圆点这类小元素步长 3 就漏，漏判会把内容裁掉
+        int stepY = 1;
+        int top = 0, bottom = h - 1, left = 0, right = w - 1;
+        boolean all = true;
+        for (int y = 0; y < h; y++) {
+            b.getPixels(row, 0, w, 0, y, w, 1);
+            if (!blank(row, w, stepX, bg)) { top = y; all = false; break; }
+        }
+        if (all) return null;
+        for (int y = h - 1; y >= top; y--) {
+            b.getPixels(row, 0, w, 0, y, w, 1);
+            if (!blank(row, w, stepX, bg)) { bottom = y; break; }
+        }
+        int hh = bottom - top + 1;
+        int[] col = new int[hh];
+        for (int x = 0; x < w; x++) {
+            b.getPixels(col, 0, 1, x, top, 1, hh);
+            if (!blank(col, hh, stepY, bg)) { left = x; break; }
+        }
+        for (int x = w - 1; x >= left; x--) {
+            b.getPixels(col, 0, 1, x, top, 1, hh);
+            if (!blank(col, hh, stepY, bg)) { right = x; break; }
+        }
+        // 留一点边距，紧贴字形会看着像被切掉
+        int x0 = Math.max(0, left - CROP_PAD);
+        int y0 = Math.max(0, top - CROP_PAD);
+        int x1 = Math.min(w - 1, right + CROP_PAD);
+        int y1 = Math.min(h - 1, bottom + CROP_PAD);
+        return new int[]{x0, y0, x1 - x0 + 1, y1 - y0 + 1};
+    }
+
+    /** 这一段里有没有不是背景色的像素。 */
+    static boolean blank(int[] px, int n, int step, int bg) {
+        for (int i = 0; i < n; i += step) if (!same(px[i], bg)) return false;
+        return true;
+    }
+
+    /** 四角多数色当背景，角上正好压着内容时也不至于把内容当成底。 */
+    static int cornerColor(Bitmap b, int w, int h) {
+        int[] c = {b.getPixel(0, 0), b.getPixel(w - 1, 0), b.getPixel(0, h - 1), b.getPixel(w - 1, h - 1)};
+        int best = c[0], bestN = 0;
+        for (int i = 0; i < 4; i++) {
+            int n = 0;
+            for (int j = 0; j < 4; j++) if (same(c[i], c[j])) n++;
+            if (n > bestN) { bestN = n; best = c[i]; }
+        }
+        return best;
+    }
+
+    /** 两色算不算同一种，各通道容差 12，压住 PNG 边缘的轻微差。 */
+    static boolean same(int a, int b) {
+        return Math.abs(((a >> 16) & 255) - ((b >> 16) & 255)) <= 12
+            && Math.abs(((a >> 8) & 255) - ((b >> 8) & 255)) <= 12
+            && Math.abs((a & 255) - (b & 255)) <= 12;
     }
 }

@@ -23,6 +23,8 @@ public class Notifier {
     public static final String CH_TEST = "yitong_test";
     public static final String CH_LIVE = "yitong_live";
     public static final String CH_LIVE2 = "yitong_live2";   // ★102：实况提升专用（LOW 档会被系统剥掉 PROMOTED_ONGOING）
+    public static final String CH_WD = "yitong_wd";         // 12-03：看门狗那条常驻（从大通知里拆出来）
+    public static final String CH_HOLD = "yitong_hold";     // 12-03：两条常驻都关掉时的占位（NONE，系统不画）
     public static final int DEF_ID = 9;   // 86：notify 默认 id ⇒ 并进大通知（EYE_ID）
 
     /** ★87（86 遗留）：主通知显式成组——别让系统把「主通知＋工具通知」自动折成「Reticle 2」。 */
@@ -39,6 +41,14 @@ public class Notifier {
         NotificationChannel a = new NotificationChannel(CH_STAT, Words.NT_CH_STAT, NotificationManager.IMPORTANCE_LOW);
         a.setDescription(Words.NT_CH_STAT_D);
         m.createNotificationChannel(a);
+        NotificationChannel w = new NotificationChannel(CH_WD, Words.NT_CH_WD, NotificationManager.IMPORTANCE_LOW);
+        w.setDescription(Words.NT_CH_WD_D);
+        w.setShowBadge(false);
+        m.createNotificationChannel(w);
+        NotificationChannel hd = new NotificationChannel(CH_HOLD, Words.NT_CH_HOLD, NotificationManager.IMPORTANCE_NONE);
+        hd.setDescription(Words.NT_CH_HOLD_D);
+        hd.setShowBadge(false);
+        m.createNotificationChannel(hd);
         NotificationChannel b = new NotificationChannel(CH_TEST, Words.NT_CH_TEST, NotificationManager.IMPORTANCE_HIGH);
         b.setDescription(Words.NT_CH_TEST_D);
         m.createNotificationChannel(b);
@@ -56,6 +66,11 @@ public class Notifier {
         cl2.enableLights(false);
         m.createNotificationChannel(cl2);
     }
+
+    /** 12-03：给下载通知留的两个口，渠道与 Builder 只在这份文件里建。 */
+    static Notification.Builder mkBase(Context c, String ch) { return base(c, ch); }
+    static void mkChannels(Context c) { channels(c); }
+    static PendingIntent mkOpen(Context c) { return openApp(c); }
 
     private static Notification.Builder base(Context c, String ch) {
         Notification.Builder b = Build.VERSION.SDK_INT >= 26
@@ -234,8 +249,8 @@ public class Notifier {
     static final java.util.HashSet<Integer> sLiveIds = new java.util.HashSet<Integer>();
     /** ★122：实况通知固定用这一条 id —— vivo 按「通知」算岛活动，两个 id 会让岛分裂成主岛＋侧岛。 */
     public static final int ISLAND_ID = 10;
-    public static String promoted(Context c, int id, String title, String content, int progress) {
-        return promoted(c, id, title, content, progress, Words.ISLAND_CAP);
+    public static String promoted(Context c, String title, String content, int progress) {
+        return promoted(c, title, content, progress, Words.ISLAND_CAP);
     }
 
     // ★133（2026-10-22）· 胶囊左侧图标：按工具／命令内容选，全部是单色 alpha（系统着色）
@@ -257,49 +272,68 @@ public class Notifier {
                 if (w.equals("等待")) return R.drawable.ic_act_ecg;
                 return R.drawable.ic_act_run;
             }
+            String act = args == null ? "" : Csv.lower(args.optString("action", "")).trim();
             if (name.equals("notify")) return R.drawable.ic_act_bell;
             if (name.equals("ping")) return R.drawable.ic_act_loop;
-            if (name.equals("shot") || name.equals("ocr") || name.equals("texts") || name.equals("ui"))
+            if (name.equals("see")) {
+                if (act.equals("ocr") || act.equals("texts")) return R.drawable.ic_act_text;
+                if (act.equals("ui") || act.equals("windows")) return R.drawable.ic_act_list;
                 return R.drawable.ic_act_cam;
-            if (name.equals("tap") || name.equals("tap_text")) return R.drawable.ic_act_tap;
-            if (name.equals("swipe") || name.equals("scroll") || name.equals("scroll_to_text"))
-                return R.drawable.ic_act_slide;
-            if (name.equals("key")) return R.drawable.ic_act_key;
-            if (name.equals("input") || name.equals("paste") || name.equals("clip")) return R.drawable.ic_act_input;
-            if (name.equals("longpress")) return R.drawable.ic_act_hold;
-            if (name.equals("build") || name.equals("acttest")) return R.drawable.ic_act_box;
-            if (name.equals("download") || name.equals("download_status")) return R.drawable.ic_act_down;
+            }
+            if (name.equals("act")) {
+                if (act.equals("swipe")) return R.drawable.ic_act_slide;
+                if (act.equals("key")) return R.drawable.ic_act_key;
+                if (act.equals("longpress")) return R.drawable.ic_act_hold;
+                return R.drawable.ic_act_tap;
+            }
+            if (name.equals("file")) {
+                if (act.equals("download")) return R.drawable.ic_act_down;
+                if (act.equals("find")) return R.drawable.ic_act_list;
+                if (act.equals("preview")) return R.drawable.ic_act_eye;
+                return R.drawable.ic_act_box;
+            }
+            if (name.equals("install") || name.equals("build") || name.equals("gradle") || name.equals("chain"))
+                return R.drawable.ic_act_box;
+            if (name.equals("render")) return R.drawable.ic_act_cam;
             if (name.equals("buzz")) return R.drawable.ic_act_vib;
-            if (name.equals("status") || name.equals("wait_stable")) return R.drawable.ic_act_ecg;
-            if (name.equals("help") || name.equals("windows")) return R.drawable.ic_act_list;
+            if (name.equals("status")) return R.drawable.ic_act_ecg;
+            if (name.equals("help")) return R.drawable.ic_act_list;
             if (name.equals("do_chain")) return R.drawable.ic_act_chain;
-            if (name.equals("wait_text")) return R.drawable.ic_act_text;
+            if (name.equals("wait_text") || name.equals("tap_text")) return R.drawable.ic_act_text;
+            if (name.equals("scroll") || name.equals("scroll_to_text")) return R.drawable.ic_act_slide;
+            if (name.equals("input") || name.equals("paste")) return R.drawable.ic_act_input;
         } catch (Throwable t) { }
         return R.drawable.ic_act_eye;
     }
 
-    /** ★123：工具调用推上岛。标题=Reticle·功能，正文=AI 写的 note（没有就退摘要），胶囊=两字。 */
+    /** ★123：工具调用推上岛。标题=Reticle·功能，正文=AI 写的 note（没有就退摘要），胶囊=显示名。 */
     public static String islandTool(Context c, String name, org.json.JSONObject args) {
+        if (!islandPkg(c)) return "skip";
         try {
             // ★128（2026-10-22）：shell 的胶囊跟气泡同步——按命令内容判定（同一张 SH 表），压到 4 字以内；
-            //   其余工具仍用两字短名。以前 shell 永远显示「命令」，跟气泡的「修改文件」对不上。
+            //   其余工具用同一套显示名（按 action 细化），不再维护两字短名表。
             if (notifyHolding()) return "hold";   // ★132：notify 保护期内，别的东西不覆盖岛
             sToolIcon = iconFor(name, args);   // ★133：先定图标
-            String cap = ("shell".equals(name) && args != null)
-                    ? ToolTags.shellCap(args.optString("command", ""))
-                    : ToolTags.shortName(name);
-            String title = "Reticle·" + ToolTags.label(name);
+            String cap = ToolTags.display(name, args);
+            String title = "Reticle·" + ToolTags.display(name, args);
             String body = (args == null) ? "" : args.optString("note", "");
             if (body.length() == 0) body = ToolTags.summary(name, args);
             if (body.length() == 0) body = ToolTags.line(name, args);
-            String r = promoted(c, ISLAND_ID, title, body, 0, cap);
+            String r = promoted(c, title, body, 0, cap);
             touchIdle(c);   // ★140：重置空闲定时器（idleSec 秒后进工具态，notify 另有 15 秒保护期）
             return r;
         } catch (Throwable t) { return "err: " + t; }
     }
 
-    public static String promoted(Context c, int id, String title, String content, int progress, String cap) {
-        id = ISLAND_ID;   // ★122：不管调用方传什么，实况一律共用 10 号
+    public static String promoted(Context c, String title, String content, int progress, String cap) {
+        return promoted(c, title, content, progress, cap, 0);
+    }
+
+    /** ★144：带图标的重载，icon=0 时沿用 sToolIcon 旧通道。 */
+    /** 12-03：岛只对白名单包名放行（vivo 只认伪装包），主包副包一律不发。界面早就只给岛包开，机制这轮才收。 */
+    public static String promoted(Context c, String title, String content, int progress, String cap, int icon) {
+        if (!islandPkg(c)) return "skip";
+        int id = ISLAND_ID;   // ★122：岛只挂一条，两个 id 会让岛裂成主岛＋侧岛
         // ★120·岛宽：胶囊文本用短词（vivo 岛展开后左右槽位各固定 208px，总宽下限 528px）
         String capT = (cap == null || cap.length() == 0) ? Words.ISLAND_CAP : cap;
         boolean chipIcon = true;
@@ -335,7 +369,7 @@ public class Notifier {
                 Notification.Builder.class.getMethod("setStyle", stC).invoke(b, ps);
                 }
             } catch (Throwable t) { nlog(c, "promoted: ProgressStyle err " + t); }
-            { int ic = sToolIcon; sToolIcon = 0; if (ic != 0) { try { b.setSmallIcon(ic); } catch (Throwable t) { } } }   // ★133：胶囊左侧图标
+            { int ic = (icon != 0) ? icon : sToolIcon; sToolIcon = 0; if (ic != 0) { try { b.setSmallIcon(ic); } catch (Throwable t) { } } }   // ★133：胶囊左侧图标
             Notification n = b.build();
             try { if (n.extras != null) {
                 if (!n.extras.containsKey("android.requestPromotedOngoing")) n.extras.putBoolean("android.requestPromotedOngoing", true);
@@ -513,7 +547,7 @@ public class Notifier {
     public static void holdNotify(Context c, String title, String content) {
         try {
             sNotifyHold = System.currentTimeMillis() + NOTIFY_HOLD_MS;
-            promoted(c, ISLAND_ID, safe(title, "Reticle"), safe(content, ""), 0, "通知");
+            promoted(c, safe(title, "Reticle"), safe(content, ""), 0, "通知");
             touchIdle(c, NOTIFY_HOLD_MS);
         } catch (Throwable t) { nlog(c, "holdNotify err " + t); }
     }
@@ -547,6 +581,7 @@ public class Notifier {
     }
 
     public static void touchIdle(Context c) {   // ★140：⑤设置项接线（之前硬编码 5 秒）
+        if (!islandPkg(c)) return;   // 12-03：主包副包不起空闲循环，那条空白实况通知就是这儿漏出来的
         if (sInFlight > 0) {   // ★142：还有工具在跑，只取消计时、不排新的
             if (sIdleTask != null) { sMT.removeCallbacks(sIdleTask); sIdleTask = null; }
             stopWidgetLoop();
@@ -555,6 +590,7 @@ public class Notifier {
         touchIdle(c, idleSec(c) * 1000L);
     }
     public static void touchIdle(Context c, final long delayMs) {
+        if (!islandPkg(c)) return;
         final Context app = (c.getApplicationContext() == null) ? c : c.getApplicationContext();
         if (sIdleTask != null) { sMT.removeCallbacks(sIdleTask); sIdleTask = null; }
         stopWidgetLoop();
@@ -646,8 +682,41 @@ public class Notifier {
     // 之前通知栏里有三条：眼线那条（id 9）／notify 工具默认那条（id 1）／看门狗前台服务那条（id 2）。
     // 现在只有一条：id＝9、渠道 CH_STAT（LOW，静默），前台服务也绑它；折叠一行是最近结果，展开是列表。
     private static final android.os.Handler sMT = new android.os.Handler(android.os.Looper.getMainLooper());
-    /** 「眼线那条」＝大通知：助手状态、工具记录、汇报、守护全在这一条。 */
+    /** 「眼线那条」＝大通知：助手状态、工具记录、汇报全在这一条。 */
     public static final int EYE_ID = 9;
+    /** 12-03：看门狗那条常驻通知（id 14；9＝大通知、10＝实况试验、11＝告警、12＝构建、13＝装包、101＝通道桥，别撞）。 */
+    public static final int WD_ID = 14;
+    /** 12-03：两条常驻都关掉时占位用的前台通知 id。 */
+    static final int HOLD_ID = 15;
+    private static volatile int sFrontId = -1;
+
+    // ───────── 12-03：两条常驻通知各自的开关 ─────────
+    static final String K_KEEP_ONLINE = "nt_keep_online";
+    static final String K_KEEP_WD = "nt_keep_wd";
+
+    /** 常驻「助手在线」：默认开（与旧版一条常驻的观感一致）。 */
+    public static boolean keepOnline(Context c) {
+        try { return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(K_KEEP_ONLINE, true); }
+        catch (Throwable t) { return true; }
+    }
+
+    public static void setKeepOnline(Context c, boolean v) {
+        try { c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(K_KEEP_ONLINE, v).apply(); } catch (Throwable t) { }
+        nlog(c, "keepOnline=" + v);
+        showNow(c);
+    }
+
+    /** 常驻「看门狗」：默认关（不多占一条）。 */
+    public static boolean keepWd(Context c) {
+        try { return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(K_KEEP_WD, false); }
+        catch (Throwable t) { return false; }
+    }
+
+    public static void setKeepWd(Context c, boolean v) {
+        try { c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(K_KEEP_WD, v).apply(); } catch (Throwable t) { }
+        nlog(c, "keepWd=" + v);
+        showNow(c);
+    }
     /** notify 不带 id／用默认 id ⇒ 并进大通知（不再单发第二条）。 */
 
     /** 52 号单 · 内存让路：暂停非必要的刷新（眼线那条），恢复后自己接着刷。 */
@@ -663,12 +732,17 @@ public class Notifier {
     private static final class Line {
         String tool = "";
         String zh = "";
+        String note = "";   // 12-05：note 参数原话，展开时跟在调用行下面
         int st = -1;
         int times = 1;
         long at = 0L;
     }
 
     private static final int MAX_LINES = 5;
+    /** 12-05：展开视图一条调用占两行（调用＋note），最多铺三组，再多就挤。 */
+    private static final int MAX_SHOW = 3;
+    /** 12-05：note 截断——一句话，通知里一行放得下。 */
+    private static final int NOTE_MAX = 44;
     private static final java.util.ArrayDeque<Line> LINES = new java.util.ArrayDeque<Line>();
 
     private static volatile String sReport = "";
@@ -690,11 +764,11 @@ public class Notifier {
     private static final long DEBOUNCE_MS = 1200L;
     private static final long FLUSH_GAP_MS = 1000L;
 
-    private static synchronized void push(String tool, int st) { push(tool, st, 0L); }
+    private static synchronized void push(String tool, int st) { push(tool, null, st, 0L); }
 
-    private static synchronized void push(String tool, int st, long at) {
+    private static synchronized void push(String tool, org.json.JSONObject args, int st, long at) {
         long now = at > 0 ? at : System.currentTimeMillis();
-        String zh = Words.toolZh(tool);
+        String zh = tool == null ? "" : ToolTags.display(tool, args);
         if (zh == null) zh = tool == null ? "" : tool;
         Line top = LINES.peekFirst();
         if (st == -1 && top != null && top.st == -1 && tool != null && tool.equals(top.tool)
@@ -706,6 +780,7 @@ public class Notifier {
         Line l = new Line();
         l.tool = tool == null ? "" : tool;
         l.zh = zh;
+        l.note = noteOf(args);
         l.st = st;
         l.at = now;
         LINES.addFirst(l);
@@ -721,7 +796,7 @@ public class Notifier {
         if (hit == null) {
             Line l = new Line();
             l.tool = tool == null ? "" : tool;
-            String zh = Words.toolZh(l.tool); l.zh = zh == null ? l.tool : zh;
+            l.zh = ToolTags.label(l.tool);
             hit = l;
             LINES.addFirst(hit);
             while (LINES.size() > MAX_LINES) LINES.removeLast();
@@ -743,6 +818,14 @@ public class Notifier {
         return Words.NT_BODY_ONLINE;
     }
 
+    /** 12-03：折叠态那行正文——最近一次工具的全名与结果；一条都没有就空。 */
+    private static String lastLineText() {
+        synchronized (Notifier.class) {
+            for (Line l : LINES) return lineText(l);
+        }
+        return "";
+    }
+
     private static String stText(int st) {
         if (st == 1) return Words.NT_R_DONE;
         if (st == 0) return Words.NT_R_FAIL;
@@ -750,16 +833,58 @@ public class Notifier {
         return Words.NT_R_BUSY;
     }
 
+    /** 12-05：note 参数原话，压成一行并截断（通知里只放得下一行）。 */
+    private static String noteOf(org.json.JSONObject args) {
+        if (args == null) return "";
+        String s = args.optString("note", "");
+        if (s == null) return "";
+        s = s.trim().replace('\n', ' ').replace('\r', ' ');
+        while (s.indexOf("  ") >= 0) s = s.replace("  ", " ");
+        if (s.length() > NOTE_MAX) s = s.substring(0, NOTE_MAX) + "…";
+        return s;
+    }
+
+    /** 12-05：展开视图里跟在调用行下面的那行说明。 */
+    private static String noteText(Line l) {
+        if (l == null || l.note == null || l.note.length() == 0) return "";
+        return String.format(java.util.Locale.ROOT, Words.NT_NOTE_ROW, l.note);
+    }
+
+    /** 12-05：最近一条带 note 的调用——折叠态正文用它。 */
+    private static String lastNoteText() {
+        synchronized (Notifier.class) {
+            for (Line l : LINES) if (l.note != null && l.note.length() > 0) return l.note;
+        }
+        return "";
+    }
+
     private static String lineText(Line l) {
         String n = l.times > 1 ? ("×" + l.times) : "";
         return l.zh + "（" + l.tool + "）" + n + " " + stText(l.st);
     }
 
-    /** 86：正文槽——汇报（30 分钟内有效）优先，其次 notify 写进来的正文。 */
-    private static String bodyText() {
+    /** 86：汇报槽——30 分钟内有效，没有就空。 */
+    private static String reportText() {
         if (sReport != null && sReport.length() > 0 && (System.currentTimeMillis() - sReportAt) < REPORT_KEEP_MS) {
             return cut90(sReport);
         }
+        return "";
+    }
+
+    /** 86：正文槽——汇报优先（用户钉的那句），其次最近一次 note，再次 notify 写进来的正文。
+     *  12-05：note 插到第二位，折叠态那一行就是 AI 这一步干了什么。 */
+    private static String bodyText() {
+        String r = reportText();
+        if (r.length() > 0) return r;
+        String n = lastNoteText();
+        if (n.length() > 0) return n;
+        return cut90(sNote);
+    }
+
+    /** 12-05：展开视图的尾行——汇报与 notify 正文，不含 note（note 已跟在各自调用下面）。 */
+    private static String tailText() {
+        String r = reportText();
+        if (r.length() > 0) return r;
         return cut90(sNote);
     }
 
@@ -783,8 +908,10 @@ public class Notifier {
         Notification.Builder b = base(c, CH_STAT);
         String fold = foldText();
         b.setGroup(GROUP_MAIN);   // ★87：主通知显式成组
-        b.setContentTitle(Words.NT_DEF_TITLE);   // ★124：折叠标题固定 Reticle —— 当前工具已经由原子岛承担，不要再重复一条活动式标题
+        // 12-03：折叠态也要有信息。标题给最近一次工具行，正文给汇报／正文槽，都空就退第二条工具行。
+        b.setContentTitle(fold);
         String body = bodyText();
+        if (body.length() == 0) body = lastLineText();
         if (body.length() > 0) b.setContentText(body);
         b.setContentIntent(openApp(c));
         b.setOngoing(true);
@@ -793,40 +920,102 @@ public class Notifier {
         b.setShowWhen(false);
         try {
             Notification.InboxStyle st = new Notification.InboxStyle();
-            st.setBigContentTitle(fold);
+            st.setBigContentTitle(Words.NT_BIG_TITLE);
             java.util.ArrayList<Line> snap;
             synchronized (Notifier.class) { snap = new java.util.ArrayList<Line>(LINES); }
             int n = 0;
             for (Line l : snap) {
-                if (n++ >= MAX_LINES) break;
+                if (n++ >= MAX_SHOW) break;
                 st.addLine(lineText(l));
+                String nl = noteText(l);   // 12-05：一条调用下面带一行说明
+                if (nl.length() > 0) st.addLine(nl);
             }
-            if (body.length() > 0) st.addLine(body);
-            if (!guardHidden(c)) st.addLine(Words.NT_GUARD_ON + guardSuffix());
+            String tail = tailText();
+            if (tail.length() > 0) st.addLine(tail);
             b.setStyle(st);
         } catch (Throwable t) { nlog(c, "inbox err " + t); }
-        try {
-            Intent hi = new Intent(c, NotifyBridge.class);
-            boolean hd = guardHidden(c);
-            hi.setAction(hd ? NotifyBridge.ACTION_SHOW_GUARD : NotifyBridge.ACTION_HIDE_GUARD);
-            int fl = PendingIntent.FLAG_UPDATE_CURRENT;
-            if (Build.VERSION.SDK_INT >= 23) fl |= PendingIntent.FLAG_IMMUTABLE;
-            PendingIntent pi = PendingIntent.getBroadcast(c, 11, hi, fl);
-            b.addAction(R.drawable.ic_stat_notify, hd ? Words.NT_GUARD_SHOW : Words.NT_GUARD_HIDE, pi);
-        } catch (Throwable t) { nlog(c, "guard action err " + t); }
         return b.build();
     }
 
-    /** 立刻把大通知重画一遍（走前台服务那条路，保证前台标记不掉）。 */
+    /** 12-03：看门狗那条——只有一句「正常运行」，内存档位跟着拼在后面（原来是挂在大通知的守护行上）。 */
+    static Notification buildWd(Context c) {
+        channels(c);
+        Notification.Builder b = base(c, CH_WD);
+        String suf = guardSuffix();
+        b.setContentTitle(Words.NT_WD_TITLE);
+        b.setContentText(Words.NT_WD_TEXT + (suf.length() > 0 ? " · " + suf : ""));
+        b.setContentIntent(openApp(c));
+        b.setOngoing(true);
+        b.setAutoCancel(false);
+        b.setOnlyAlertOnce(true);
+        b.setShowWhen(false);
+        return b.build();
+    }
+
+    /** 12-03：两条常驻都关掉时的占位。渠道 importance＝NONE，系统不画，只为让前台服务成立。 */
+    static Notification buildHold(Context c) {
+        channels(c);
+        Notification.Builder b = base(c, CH_HOLD);
+        b.setContentTitle(Words.NT_HOLD_TITLE);
+        b.setContentText(Words.NT_HOLD_TEXT);
+        b.setContentIntent(openApp(c));
+        b.setOngoing(true);
+        b.setAutoCancel(false);
+        b.setOnlyAlertOnce(true);
+        b.setShowWhen(false);
+        return b.build();
+    }
+
+    /** 前台服务绑哪条：在线 ＞ 看门狗 ＞ 占位。返回通知 id（失败 -1）。 */
+    public static int upForeground(Context c) {
+        try {
+            channels(c);
+            boolean on = keepOnline(c), wd = keepWd(c);
+            WatchdogService sv = WatchdogService.INSTANCE;
+            // 两条都关：一条都不留。给系统一个「已进前台」的交代后立刻撤掉，
+            // 服务降为普通后台（系统会更早回收，这是选这一档的代价，界面文案已写明）。
+            if (!on && !wd) {
+                // 只在「原本还挂着前台」时做一次交接，之后维持普通服务——别每次工具调用都闪一下
+                if (sv != null && sFrontId != 0) {
+                    try {
+                        sv.startForeground(HOLD_ID, buildHold(c));
+                        sv.stopForeground(true);
+                        sFrontId = 0;
+                    } catch (Throwable t) { nlog(c, "detach fg err " + t); }
+                }
+                return 0;
+            }
+            Notification nOn = on ? buildMain(c) : null;
+            Notification nWd = wd ? buildWd(c) : null;
+            int id;
+            Notification n;
+            if (nOn != null) { id = EYE_ID; n = nOn; }
+            else { id = WD_ID; n = nWd; }
+            if (sv == null) return -1;
+            sv.startForeground(id, n);
+            sFrontId = id;
+            NotificationManager m = nm(c);
+            if (m != null) {
+                if (nWd != null && id != WD_ID) m.notify(WD_ID, nWd);
+                if (nWd == null) m.cancel(WD_ID);
+                if (nOn != null && id != EYE_ID) m.notify(EYE_ID, nOn);
+                if (nOn == null) m.cancel(EYE_ID);
+            }
+            sLastFlush = System.currentTimeMillis();
+            return id;
+        } catch (Throwable t) { nlog(c, "upForeground err " + t); return -1; }
+    }
+
+    /** 立刻把常驻通知重画一遍（走前台服务那条路，保证前台标记不掉）。 */
     static void showNow(Context c) {
         try {
-            Notification n = buildMain(c);
-            WatchdogService sv = WatchdogService.INSTANCE;
-            if (sv != null) {
-                try { sv.startForeground(EYE_ID, n); sLastFlush = System.currentTimeMillis(); return; } catch (Throwable t) { }
-            }
+            if (upForeground(c) > 0) return;
+            channels(c);
             NotificationManager m = nm(c);
-            if (m != null) m.notify(EYE_ID, n);
+            if (m == null) return;
+            if (keepOnline(c)) m.notify(EYE_ID, buildMain(c)); else m.cancel(EYE_ID);
+            if (keepWd(c)) m.notify(WD_ID, buildWd(c)); else m.cancel(WD_ID);
+            if (!keepOnline(c) && !keepWd(c)) m.cancel(HOLD_ID);
             sLastFlush = System.currentTimeMillis();
         } catch (Throwable t) { nlog(c, "showNow err " + t); }
     }
@@ -866,13 +1055,15 @@ public class Notifier {
         try { if (on) SELF.set(Boolean.TRUE); else SELF.remove(); } catch (Throwable t) { }
     }
     private static boolean selfNow() { try { return Boolean.TRUE.equals(SELF.get()); } catch (Throwable t) { return false; } }
-    public static void toolTouch(final Context c, final String tool) {
+    public static void toolTouch(final Context c, final String tool) { toolTouch(c, tool, null); }
+
+    public static void toolTouch(final Context c, final String tool, final org.json.JSONObject args) {
             if (selfNow()) return;
         try {
             if (tool == null || tool.length() == 0) return;
             long now = System.currentTimeMillis();
             sMtLast = now; sMtLastTool = tool; sMtBusy = true;
-            push(tool, -1, now);
+            push(tool, args, -1, now);
             final int seq = ++sMtSeq;
             boolean first = false;
             synchronized (Notifier.class) { first = LINES.size() == 1; }
@@ -983,6 +1174,8 @@ public class Notifier {
             if (Build.VERSION.SDK_INT >= 26) {
                 NotificationManager m = nm(c);
                 if (m != null) m.deleteNotificationChannel("yitong_media");
+                // 12-03：主包副包不再跑实况，升级前那条空白实况留在栏里会一直在，开机清一次
+                if (!islandPkg(c) && m != null) m.cancel(ISLAND_ID);
             }
         } catch (Throwable t) { }
         nlog(c, "purgeLegacyMedia: delete channel yitong_media（id 9 已是大通知，不再 cancel）");
@@ -1482,6 +1675,7 @@ public class Notifier {
 
     /** ★139：空闲态渲染（V2）：总开关／继续展示／黑胶囊／多工具轮询。 */
     public static String promotedIdle(Context c) {
+        if (!islandPkg(c)) return "skip";
         try {
             if (!liveEnabled(c)) { cancel(c, ISLAND_ID); return "off"; }
             if (!keepIdle(c)) return "hold";
