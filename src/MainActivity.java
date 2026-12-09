@@ -129,6 +129,20 @@ public class MainActivity extends AppCompatActivity {
     String updApkPath;
     boolean uiReady = false;   // 86.5：首帧占位期间为 false（onResume 的重活等 startUp 收尾）
 
+    // ───── 12-09：预热排期（film／render 各一条）─────
+    // 起窗口会把首页 pause 一下，开屏刚落地就起会撞上用户上滑进后台：页面抽搐、透明窗口从图标飞出来、
+    // 最近任务卡片从「Reticle」变成「Reticle 渲染」。现在只在「前台＋有焦点＋最近没摸屏」时起，
+    // 用户一离开（onUserLeaveHint）就撤单。
+    boolean userLeaving;           // 已收到离开提示（本进程自己的预热也会给一次，见 tryWarm）
+    long lastTouchAt;              // 最近一次触摸的 uptimeMillis
+    Runnable warmFilmR, warmRenderR;
+    boolean preheatBusy;           // 手动预热进行中（弹窗＋后台线程）
+    android.app.Dialog preheatDlg;
+    static final String K_PREHEAT = "preheat_auto";   // 高级页开关：默认关
+    static final long WARM_DELAY_MS = 1800L;   // 开屏收尾／回前台后再等这么久
+    static final long WARM_GAP_MS = 2000L;     // render 排在 film 之后再等这么久
+    static final long WARM_QUIET_MS = 1500L;   // 最近这么久没摸屏才真起
+
     // ───── 开屏接管（2026-11-22）─────
     // 冷启动时窗口里是两层：底下首页壳体，上面开屏层。首页一建好就交叉，R 淡进糊里、首页从糊里浮出。
     FrameLayout stage;          // 舞台，窗口底色就是开屏底色，两层都挂它
@@ -153,6 +167,10 @@ public class MainActivity extends AppCompatActivity {
 
     @Override protected void onCreate(Bundle b) {
         setTheme(themeRes());
+        // 12-09：预热不再在 onCreate 里按 2s／3.5s 定时起。
+        // 起窗口会把首页 pause 一下（userLeaving=true），开屏刚落地的那个点正好撞上用户上滑进后台；
+        // 排期改到 finishReveal／onResume，见 armWarmups／tryWarm。
+        lastTouchAt = SystemClock.uptimeMillis();
         appliedThemeRes = themeRes();
         super.onCreate(b);
         try { rikka.shizuku.Shizuku.addRequestPermissionResultListener(shzPerm); } catch (Throwable t) { }
@@ -408,6 +426,7 @@ public class MainActivity extends AppCompatActivity {
                 try { app.kt.GuideActivity.open(this, guidePage); } catch (Throwable t) { }
             }
         revealing = false;                                  // 12-04：交叉收尾，服务门二的判据
+        try { armWarmups(WARM_DELAY_MS); } catch (Throwable t) { }   // 12-09：开屏收尾后再排预热
         Runnable inAnim = pendingInAnim; pendingInAnim = null;
         if (inAnim != null) ui.postDelayed(inAnim, 40L);     // 12-04：入场动画挪到交叉之后
         buildRest();                                        // 12-04：交叉收完再补配置页／高级页
@@ -428,10 +447,13 @@ public class MainActivity extends AppCompatActivity {
 
     @Override protected void onResume() {
         super.onResume();
+        userLeaving = false;
+        try { if (!coldSplash || uiReady) armWarmups(WARM_DELAY_MS); } catch (Throwable t) { }
         // 2026-11-26 首启：从引导页回来，摘开屏层、建首页（动画期间刻意没建）
         if (brandSplash && onboardOpened && rootWrap == null && OnboardActivity.done(this)) {
             onboardOpened = false;
             coldSplash = false;
+            try { armWarmups(WARM_DELAY_MS); } catch (Throwable t) { }
         try { guidePage = getIntent().getIntExtra("gp", 0); } catch (Throwable t) { }
             try { if (stage != null && veil != null) stage.removeView(veil); } catch (Throwable t) { }
             veil = null;
@@ -456,6 +478,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     @Override protected void onDestroy() {
+        try { dismissPreheatDialog(); } catch (Throwable t) { }
         try { rikka.shizuku.Shizuku.removeRequestPermissionResultListener(shzPerm); } catch (Throwable t) { }
         super.onDestroy();
     }
@@ -465,6 +488,240 @@ public class MainActivity extends AppCompatActivity {
         try { advTickStop(); } catch (Throwable t) { }
         updShownSession = false;   // 84 号单：回后台再回来算新会话
         super.onPause();
+    }
+
+    /** 用户上滑／按 Home：立刻撤掉还没起的两条预热，别在切后台那一下起窗口。 */
+    @Override public void onUserLeaveHint() {
+        userLeaving = true;
+        cancelWarmups();
+        super.onUserLeaveHint();
+    }
+
+    /** 摸屏就记一笔：预热只在静置一段时间后才起，滚动／点按中间不插窗口。 */
+    @Override public boolean dispatchTouchEvent(android.view.MotionEvent ev) {
+        try {
+            if (ev != null) {
+                int a = ev.getActionMasked();
+                if (a == android.view.MotionEvent.ACTION_DOWN || a == android.view.MotionEvent.ACTION_MOVE)
+                    lastTouchAt = SystemClock.uptimeMillis();
+            }
+        } catch (Throwable t) { }
+        return super.dispatchTouchEvent(ev);
+    }
+
+    /** 排两条预热：film 在前，render 在后错开两秒；已经活着的实例不排。 */
+    void armWarmups(long afterMs) {
+        cancelWarmups();
+        if (!preheatAuto()) return;                 // 12-09：默认关，用户自己开
+        if (!OnboardActivity.done(this)) return;    // 首启还在引导里，别起窗口
+        long now = SystemClock.uptimeMillis();
+        lastTouchAt = now;                          // 排期这一刻起算静置
+        if (FilmActivity.inst == null) {
+            warmFilmR = new Runnable() { public void run() { tryWarm(true); } };
+            ui.postDelayed(warmFilmR, afterMs);
+        }
+        if (RenderActivity.inst == null) {
+            warmRenderR = new Runnable() { public void run() { tryWarm(false); } };
+            ui.postDelayed(warmRenderR, afterMs + WARM_GAP_MS);
+        }
+    }
+
+    void cancelWarmups() {
+        if (warmFilmR != null) { try { ui.removeCallbacks(warmFilmR); } catch (Throwable t) { } warmFilmR = null; }
+        if (warmRenderR != null) { try { ui.removeCallbacks(warmRenderR); } catch (Throwable t) { } warmRenderR = null; }
+    }
+
+    /**
+     * 到点了：只有「前台、有焦点、用户没在走、最近没摸屏」才真起。
+     * 不满足就不起，等 onResume 重排或 600ms 后再看——宁可这一轮不预热，也不在切后台那一下插窗口。
+     */
+    void tryWarm(boolean film) {
+        if (isFinishing() || isDestroyed()) return;
+        if (!preheatAuto()) return;         // 开关关了就别再起
+        if (userLeaving || !uiFg) return;   // uiFg 就是「已 resume 且没 pause」
+        if (!OnboardActivity.done(this)) return;
+        if (!hasWindowFocus()) { rearm(film, 800L); return; }   // 通知栏／弹窗抢了焦点，等它回来
+        long now = SystemClock.uptimeMillis();
+        if (now - lastTouchAt < WARM_QUIET_MS) { rearm(film, 600L); return; }
+        if (film) {
+            warmFilmR = null;
+            if (FilmActivity.inst != null) return;
+            warmFilm();
+        } else {
+            warmRenderR = null;
+            if (RenderActivity.inst != null || RenderActivity.sWarm) return;
+            try { RenderActivity.preheat(this); } catch (Throwable t) { }
+        }
+    }
+
+    /** 条件没到：过一会儿再看，不丢单。 */
+    void rearm(final boolean film, long ms) {
+        Runnable r = new Runnable() { public void run() { tryWarm(film); } };
+        if (film) warmFilmR = r; else warmRenderR = r;
+        ui.postDelayed(r, ms);
+    }
+
+    /** 预热用的小页面：320×240、10fps、0.1 秒、无音轨，一帧就走完。 */
+    static final String WARM_HTML = "<!doctype html><html><body style='margin:0;background:#000'>"
+            + "<svg width='100%' height='100%' viewBox='0 0 320 240' xmlns='http://www.w3.org/2000/svg'>"
+            + "<rect width='320' height='240' fill='#111111'/></svg>"
+            + "<script>window.DEMO={width:320,height:240,fps:10,duration:0.1};"
+            + "function renderAt(t){return 1;}renderAt(0);window.__ready=true;</script></body></html>";
+
+    /** film 的小单：真渲一帧才留得住（空壳会退后台被回收，见 film 技术文档 §六）。 */
+    void warmFilm() {
+        try {
+            new Thread(new Runnable() {
+                public void run() {
+                    try {
+                        FilmActivity.render(MainActivity.this, WARM_HTML,
+                                new java.io.File(getExternalCacheDir(), "warmup.mp4").getAbsolutePath(), false, "", false, 0, false, -1, -1);
+                        // 12-09：日志／diag／state 都在 external cache（原先删的是 internal 的同名文件，从来没删到）
+                        try { new java.io.File(getExternalCacheDir(), "warmup.mp4").delete(); } catch (Throwable t2) { }
+                        try { new java.io.File(getExternalCacheDir(), "warmup.mp4.log").delete(); } catch (Throwable t2) { }
+                        try { new java.io.File(getExternalCacheDir(), "warmup.mp4.diag").delete(); } catch (Throwable t2) { }
+                        try { new java.io.File(getExternalCacheDir(), "warmup.mp4.state").delete(); } catch (Throwable t2) { }
+                    } catch (Throwable t) { }
+                }
+            }).start();
+        } catch (Throwable t) { }
+    }
+
+    // ───── 12-09：预热开关与手动预热 ─────
+
+    /** 高级页开关：默认关。开＝进入应用静置后自动预建两个窗口；关＝只留手动胶囊。 */
+    boolean preheatAuto() {
+        try { return getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(K_PREHEAT, false); }
+        catch (Throwable t) { return false; }
+    }
+
+    void setPreheatAuto(boolean on) {
+        try { getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(K_PREHEAT, on).apply(); }
+        catch (Throwable t) { }
+    }
+
+    static boolean aliveQ(android.app.Activity a) { return a != null && !a.isDestroyed(); }
+
+    /** film 或 render 的窗口有一个不在，就算「需要预热」。 */
+    boolean preheatNeeded() { return !aliveQ(FilmActivity.inst) || !aliveQ(RenderActivity.inst); }
+
+    /** 手动预热：弹窗＋后台线程，把不在的窗口补起来；两个都在就直接回一句。 */
+    void manualPreheat() {
+        if (preheatBusy) return;
+        if (!preheatNeeded()) { toast(Words.HF_PREHEAT_DONE); syncHome(); return; }
+        preheatBusy = true;
+        HomeBridge.preheatBusy = true;
+        HomeBridge.bump();
+        showPreheatDialog();
+        new Thread(new Runnable() { public void run() {
+            final boolean ok = doPreheat();
+            ui.post(new Runnable() { public void run() {
+                preheatBusy = false;
+                HomeBridge.preheatBusy = false;
+                dismissPreheatDialog();
+                toast(ok ? Words.HF_PREHEAT_DONE : Words.HF_PREHEAT_FAIL);
+                syncHome();
+                syncAdv();
+            } });
+        } }).start();
+    }
+
+    /** 补窗口。film 先、render 后；每一步都是阻塞的，跑完再看两个实例在不在。 */
+    boolean doPreheat() {
+        try {
+            if (!aliveQ(FilmActivity.inst)) {
+                java.io.File out = new java.io.File(getExternalCacheDir(), "warmup.mp4");
+                FilmActivity.render(this, WARM_HTML, out.getAbsolutePath(), false, "", false, 0, false, -1, -1);
+                try { out.delete(); } catch (Throwable t) { }
+                try { new java.io.File(getExternalCacheDir(), "warmup.mp4.log").delete(); } catch (Throwable t) { }
+                try { new java.io.File(getExternalCacheDir(), "warmup.mp4.diag").delete(); } catch (Throwable t) { }
+                try { new java.io.File(getExternalCacheDir(), "warmup.mp4.state").delete(); } catch (Throwable t) { }
+            }
+        } catch (Throwable t) { }
+        try {
+            if (!aliveQ(RenderActivity.inst)) {
+                java.io.File png = new java.io.File(getCacheDir(), "warmup.png");
+                RenderActivity.render(this, "# warm-up", null, 320, 1, png.getAbsolutePath(), "default", null, false);
+                try { png.delete(); } catch (Throwable t) { }
+            }
+        } catch (Throwable t) { }
+        for (int i = 0; i < 50 && preheatNeeded(); i++) {
+            try { Thread.sleep(200L); } catch (Throwable t) { }
+        }
+        return !preheatNeeded();
+    }
+
+    /** 加载弹窗：转圈＋「加载中（请勿切换应用或上滑进入后台）」，玻璃面板与窗后都加重模糊。 */
+    void showPreheatDialog() {
+        try {
+            dismissPreheatDialog();
+            final android.app.Dialog d = new android.app.Dialog(this);
+            d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+            d.setCancelable(false);
+            d.setCanceledOnTouchOutside(false);
+
+            LinearLayout box = new LinearLayout(this);
+            box.setOrientation(LinearLayout.VERTICAL);
+            box.setPadding(dp(24), dp(22), dp(24), dp(20));
+            box.setBackground(new Ui.GlassBg(box, 4, DLG_RADIUS_DP));
+            box.setClipToOutline(true);
+            box.setOutlineProvider(new android.view.ViewOutlineProvider() {
+                @Override public void getOutline(View v, android.graphics.Outline o) {
+                    o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), dp(DLG_RADIUS_DP));
+                }
+            });
+
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            android.widget.ProgressBar pb = new android.widget.ProgressBar(this);
+            pb.setIndeterminate(true);
+            try { pb.getIndeterminateDrawable().setTint(Ui.ink(this)); } catch (Throwable t) { }
+            row.addView(pb, new LinearLayout.LayoutParams(dp(28), dp(28)));
+            TextView tv = txt(Words.HF_PREHEAT_DLG_T, 16.5f, Ui.ink(this));
+            tv.setTypeface(Ui.MED);
+            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(-1, -2);
+            tlp.leftMargin = dp(12);
+            row.addView(tv, tlp);
+            box.addView(row, new LinearLayout.LayoutParams(-1, -2));
+
+            TextView m = txt(Words.HF_PREHEAT_DLG_M, 13f, Ui.ink2(this));
+            m.setLineSpacing(dp(3), 1f);
+            LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(-1, -2);
+            mlp.topMargin = dp(12);
+            box.addView(m, mlp);
+
+            TextView n = txt(Words.HF_PREHEAT_DLG_D, 11.5f, Ui.ink3(this));
+            n.setLineSpacing(dp(2), 1f);
+            LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(-1, -2);
+            nlp.topMargin = dp(10);
+            box.addView(n, nlp);
+
+            d.setContentView(box);
+            Ui.dialogWindow(d, box);
+            android.view.Window w = d.getWindow();
+            if (w != null) {
+                if (android.os.Build.VERSION.SDK_INT >= 31) {
+                    try {
+                        w.addFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND);
+                        w.getAttributes().setBlurBehindRadius(dp(40));
+                        w.setAttributes(w.getAttributes());
+                    } catch (Throwable t) { }
+                }
+                int wpx = getResources().getDisplayMetrics().widthPixels - dp(52);
+                if (wpx < dp(240)) wpx = dp(240);
+                w.setLayout(wpx, -2);
+            }
+            d.show();
+            Ui.dialogIn(box);
+            preheatDlg = d;
+        } catch (Throwable t) { toast(Words.HF_PREHEAT_FAIL); }
+    }
+
+    void dismissPreheatDialog() {
+        android.app.Dialog d = preheatDlg;
+        preheatDlg = null;
+        if (d != null) { try { d.dismiss(); } catch (Throwable t) { } }
     }
 
     @Override public void onConfigurationChanged(Configuration nc) {
@@ -881,6 +1138,7 @@ public class MainActivity extends AppCompatActivity {
         HomeBridge.actFix = new Runnable() { public void run() { fixA11y(); } };
         HomeBridge.actUpd = new Runnable() { public void run() { downloadUpdate(); } };
         HomeBridge.actCopyAddr = new Runnable() { public void run() { copyUrl(); } };
+        HomeBridge.actPreheat = new Runnable() { public void run() { manualPreheat(); } };
         startHomeWatch();
     }
 
@@ -1027,6 +1285,9 @@ public class MainActivity extends AppCompatActivity {
             }
             HomeBridge.filesText = filesOk ? Words.HF_PERM_FILES_ON : Words.HF_PERM_FILES_OFF;
             HomeBridge.filesLv = filesOk ? 2 : 0;
+            // 自动预热已排上（或正在跑）时先不露胶囊，免得用户再点一次起第二个窗口
+            HomeBridge.preheatNeed = preheatNeeded() && !preheatBusy && warmFilmR == null && warmRenderR == null;
+            HomeBridge.preheatBusy = preheatBusy;
             boolean envOk = false;
             try { envOk = BuildEnv.ready(this); } catch (Throwable t) { }
             boolean a11yOk = ast == A11yLink.ST_CONNECTED;
@@ -1041,7 +1302,8 @@ public class MainActivity extends AppCompatActivity {
                     + "|" + HomeBridge.verName + "|" + HomeBridge.padBottom
                     + "|" + (HomeBridge.light ? "1" : "0") + "|" + (HomeBridge.black ? "1" : "0")
                     + "|" + HomeBridge.a11yText + "|" + HomeBridge.shzText
-                    + "|" + HomeBridge.notiText + "|" + HomeBridge.filesText;
+                    + "|" + HomeBridge.notiText + "|" + HomeBridge.filesText
+                    + "|" + (HomeBridge.preheatNeed ? "1" : "0") + (HomeBridge.preheatBusy ? "1" : "0");
             if (!sig.equals(homeSig)) { homeSig = sig; HomeBridge.bump(); }
         } catch (Throwable t) { }
     }
@@ -1053,18 +1315,21 @@ public class MainActivity extends AppCompatActivity {
             try { a11y = A11yLink.state(this) == A11yLink.ST_CONNECTED; } catch (Throwable t) { }
             boolean env = BuildEnv.ready(this);
             boolean shx = shxOk();
+            boolean filesOk = true;
+            try { filesOk = android.os.Build.VERSION.SDK_INT < 30 || android.os.Environment.isExternalStorageManager(); }
+            catch (Throwable t) { filesOk = false; }
             int n = ToolTags.clusterCount();
             if (n <= 0) return;
             int[] order = new int[n];
             int k = 0;
-            for (int i = 0; i < n; i++) if (ToolTags.clusterWhy(i, a11y, env, shx).length() == 0) order[k++] = i;
-            for (int i = 0; i < n; i++) if (ToolTags.clusterWhy(i, a11y, env, shx).length() > 0) order[k++] = i;
+            for (int i = 0; i < n; i++) if (ToolTags.clusterWhy(i, a11y, env, shx, filesOk).length() == 0) order[k++] = i;
+            for (int i = 0; i < n; i++) if (ToolTags.clusterWhy(i, a11y, env, shx, filesOk).length() > 0) order[k++] = i;
             HCluster[] out = new HCluster[n];
             java.util.ArrayList<HToolCard> cards = new java.util.ArrayList<HToolCard>();
             int total = 0;
             for (int oi = 0; oi < n; oi++) {
                 final int ci = order[oi];
-                String why = ToolTags.clusterWhy(ci, a11y, env, shx);
+                String why = ToolTags.clusterWhy(ci, a11y, env, shx, filesOk);
                 String[] ts = ToolTags.clusterTools(ci);
                 HCluster hc = new HCluster();
                 hc.name = ToolTags.clusterName(ci);
@@ -1080,6 +1345,10 @@ public class MainActivity extends AppCompatActivity {
                             tickDex();
                         } else askPrepareEnv();
                     } };
+                } else if (why.length() > 0 && ci == 5) {
+                    // 12-09：构建类整簇灰掉。缺「所有文件访问」时环境会落私有目录，用户摸不到。
+                    hc.fix = Words.MA_TILE_FILES_SET;
+                    hc.fixAct = new Runnable() { public void run() { askFilesHome(); } };
                 }
                 HTool[] arr = new HTool[ts.length];
                 for (int t = 0; t < ts.length; t++) {
@@ -2753,6 +3022,12 @@ public class MainActivity extends AppCompatActivity {
             bs.add(bkEnv());
             bs.add(bkOcr());
             bs.add(bkNote());
+            // 12-09：落点写死之后，「输出目录」开关折成「产物」卡——只报占用与清理，不再给选择。
+            OutStat.S pfs = OutStat.scan(this, true);
+            OutStat.S prs = OutStat.scan(this, false);
+            String prodSig = pfs.files + "|" + pfs.bytes + "|" + prs.files + "|" + prs.bytes;
+            bs.add(bkProd(pfs, prs));
+            bs.add(bkPreheat());
             bs.add(bkLog());
             AdvBridge.blocks = bs.toArray(new CBlock[0]);
             String sig = envPhase + "\u0001" + advHead + "\u0001" + advSub + "\u0001" + advStat
@@ -2767,7 +3042,9 @@ public class MainActivity extends AppCompatActivity {
                     + "\u0001" + ocrDlL + "\u0001" + ocrDlH + "\u0001" + ocrDlOn + "\u0001" + ocrDlHot
                     + "\u0001" + ocrDelL + "\u0001" + ocrDelH + "\u0001" + ocrDelOn
                     + "\u0001" + ocrEnOn + "\u0001" + ocrEnAvail
-                    + "\u0001" + McpServer.noteOn(this);
+                    + "\u0001" + McpServer.noteOn(this)
+                    + "\u0001" + prodSig
+                    + "\u0001" + (preheatAuto() ? "1" : "0");
             if (advBuilt && sig.equals(advSig)) return;
             advSig = sig;
             advBuilt = true;
@@ -2830,6 +3107,41 @@ public class MainActivity extends AppCompatActivity {
         is.add(cLead(Words.MA_NOTE_EG));
         CBlock b = cFold("note", Words.MA_NOTE_T, on ? Words.CF_FOLD_ON : Words.CF_FOLD_OFF, on,
                 Words.MA_NOTE_SUB, is.toArray(new CItem[0]));
+        b.adv = true;
+        return b;
+    }
+
+    /** 产物卡（12-09）：落点写死之后，这一块只报「落在哪、占多少、清中间件」。
+     *  统计由 syncAdv 先扫一遍，签名与卡片共用那份结果，不扫两次。 */
+    CBlock bkProd(OutStat.S sf, OutStat.S sr) {
+        java.util.ArrayList<CItem> is = new java.util.ArrayList<CItem>();
+        is.add(cNote(String.format(java.util.Locale.ROOT, Words.MA_PROD_DIR,
+                Out.filmDir(this).getAbsolutePath(), Out.renderDir(this).getAbsolutePath())));
+        is.add(cNote(String.format(java.util.Locale.ROOT, Words.MA_PROD_FILM, OutStat.line(sf))));
+        is.add(cNote(String.format(java.util.Locale.ROOT, Words.MA_PROD_RENDER, OutStat.line(sr))));
+        is.add(cLead(Words.MA_PROD_LEAD));
+        CItem b = cBtn("out_clean", Words.MA_PROD_CLEAN, Words.MA_PROD_CLEAN_SUB);
+        b.adv = true;
+        is.add(b);
+        CBlock blk = cFold("prod", Words.MA_PROD_T,
+                String.format(java.util.Locale.ROOT, Words.MA_PROD_CAP, sf.files, sr.files), false,
+                Words.MA_PROD_SUB, is.toArray(new CItem[0]));
+        blk.adv = true;
+        return blk;
+    }
+
+    /** 渲染预热卡（12-09）：默认关。展开才解释 film／render 为什么需要窗口，以及自动预热的闪屏风险。 */
+    CBlock bkPreheat() {
+        final boolean on = preheatAuto();
+        java.util.ArrayList<CItem> is = new java.util.ArrayList<CItem>();
+        CItem sw = cSw("preheat_auto", Words.MA_PREHEAT_SW_T,
+                on ? Words.MA_PREHEAT_SW_ON : Words.MA_PREHEAT_SW_OFF, on);
+        sw.adv = true;
+        is.add(sw);
+        is.add(cNote(Words.MA_PREHEAT_MECH));
+        is.add(cNote(Words.MA_PREHEAT_RISK));
+        CBlock b = cFold("preheat", Words.MA_PREHEAT_T, on ? Words.CF_FOLD_ON : Words.CF_FOLD_OFF, on,
+                Words.MA_PREHEAT_SUB, is.toArray(new CItem[0]));
         b.adv = true;
         return b;
     }
@@ -2898,6 +3210,16 @@ public class MainActivity extends AppCompatActivity {
         } else if ("note_need".equals(id) && what == ConfBridge.SW) {
             McpServer.setNoteOn(this, v != 0);
             syncAdv();
+        } else if ("out_clean".equals(id)) {
+            toast(OutStat.clean(this));
+            syncAdv();
+        } else if ("preheat_auto".equals(id) && what == ConfBridge.SW) {
+            boolean on = v != 0;
+            setPreheatAuto(on);
+            if (!on) cancelWarmups();
+            toast(on ? Words.MA_PREHEAT_TOAST_ON : Words.MA_PREHEAT_TOAST_OFF);
+            syncAdv();
+            syncHome();
         } else if ("ocr_en".equals(id) && what == ConfBridge.SW) {
             ocrToggleEn(v != 0);
         } else if ("log_all".equals(id)) {

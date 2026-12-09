@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="app.reticle"
-    android:versionName="2.0.0-alpha">
+    android:versionName="2.0.1-alpha">
     <!-- versionCode 不在这里写：出包时由 versionName 派生（major*10000+minor*100+patch），
          公式在 出包链/app/app/build.gradle.kts；2.0.0-alpha ⇒ 20000 -->
     <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="36"/>
@@ -15,6 +15,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"/>
     <uses-permission android:name="android.permission.VIBRATE"/>
+    <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
@@ -149,12 +150,15 @@
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths"/>
         </provider>
         <activity android:name=".RenderActivity"
-            android:exported="false"
-            android:theme="@android:style/Theme.Translucent.NoTitleBar"
-            android:excludeFromRecents="true"
-            android:noHistory="true"
+            android:exported="true"
+            android:label="@string/render_label"
+            android:theme="@style/Theme.Reticle.Film"
             android:launchMode="singleInstance"
-            android:taskAffinity="" />
+            android:configChanges="uiMode|orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density"
+            android:taskAffinity="app.reticle.render" />
+        <activity android:name=".FilmActivity" android:exported="true" android:taskAffinity="app.reticle.film"
+            android:theme="@style/Theme.Reticle.Film"
+            android:configChanges="uiMode|orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density"/>
         <activity android:name=".IconArtActivity" android:exported="true" android:theme="@style/Theme.Reticle"/>
         <activity android:name=".GlassLabActivity" android:exported="true" android:theme="@style/Theme.Reticle" android:configChanges="uiMode|orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density"/>
         <activity android:name="app.kt.GlassLabComposeActivity" android:exported="true" android:theme="@style/Theme.Reticle" android:configChanges="uiMode|orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density"/>

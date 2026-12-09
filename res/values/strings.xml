@@ -9,4 +9,7 @@
     <string name="ic_lab_1">Reticle 准星</string>
     <string name="ic_lab_2">Reticle 极简</string>
     <string name="ic_lab_3">Reticle 暖光</string>
+    <!-- 最近任务里两张干活窗口的卡片名（12-08） -->
+    <string name="render_label">Reticle 渲染</string>
+    <string name="film_label">Reticle 出片</string>
 </resources>

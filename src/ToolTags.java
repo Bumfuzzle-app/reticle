@@ -14,7 +14,6 @@ public class ToolTags {
 
     /** 19 个工具：{名字, 图标}——顺序与 McpServer.tools/list 对齐；文字在 Words.TT_L_*。 */
     static final String[][] T = {
-        {"ping",            "●"},
         {"shell",           "⌘"},
         {"see",             "◎"},
         {"act",             "✛"},
@@ -33,6 +32,7 @@ public class ToolTags {
         {"scroll_to_text",  "⇅"},
         {"do_chain",        "⛓"},
         {"render",          "▦"},
+        {"film",            "▶"},
     };
 
     /** 工具个数（与 T 的行数一致；验收 grep 对表用）。 */
@@ -54,7 +54,6 @@ public class ToolTags {
     public static String label(String name) {
         if (name == null) return "?";
         switch (name) {
-            case "ping": return Words.TT_L_PING;
             case "shell": return Words.TT_L_SHELL;
             case "see": return Words.TT_L_SEE;
             case "act": return Words.TT_L_ACT;
@@ -73,6 +72,7 @@ public class ToolTags {
             case "scroll_to_text": return Words.TT_L_SCROLLTO;
             case "do_chain": return Words.TT_L_CHAIN;
             case "render": return Words.TT_L_RENDER;
+            case "film": return Words.TT_L_FILM;
         }
         return name;
     }
@@ -114,6 +114,7 @@ public class ToolTags {
                 String d = a == null ? "" : a.optString("download", "0");
                 return ("1".equals(d) || "true".equals(d)) ? Words.TT_V_GRADLE_ENV : Words.TT_V_GRADLE_CHECK;
             }
+            if (name.equals("film")) return Words.TT_V_FILM;
             if (name.equals("render")) {
                 String fm = Csv.lower(a == null ? "" : a.optString("format", "png")).trim();
                 if (fm.length() == 0) fm = "png";
@@ -220,6 +221,17 @@ public class ToolTags {
                 return ("1".equals(d) || "true".equals(d)) ? Words.TT_S_DOWNLOAD : "";
             }
             if (name.equals("render")) return fileTail(a.optString("out", ""));
+            if (name.equals("film")) {
+                String fi = a.optString("id", "").trim();
+                if (fi.length() > 0) return String.format(java.util.Locale.ROOT, Words.TT_S_FILM_ID, clip(clean(fi), 12));
+                String fs = a.optString("stop", "0");
+                if ("1".equals(fs) || "true".equals(fs)) return Words.TT_S_FILM_STOP;
+                String fo = fileTail(a.optString("out", ""));
+                if (fo.length() > 0) return fo;
+                String fr = a.optString("recent", "0");
+                if (fr.length() > 0 && !"0".equals(fr)) return String.format(java.util.Locale.ROOT, Words.TT_S_FILM_RECENT, fr);
+                return "";
+            }
             if (name.equals("buzz")) return a.optString("duration_ms", "300") + " ms";
             if (name.equals("do_chain")) return String.format(Words.TT_S_STEPS, steps(a.optString("steps", "")));
             if (name.equals("help")) return a.optString("tool", "").length() > 0 ? a.optString("tool") : Words.TT_S_ALL;
@@ -346,11 +358,11 @@ public class ToolTags {
     static final String[][] CLUSTERS = {
         {"see"},
         {"act,input,paste,tap_text,wait_text,scroll,scroll_to_text,do_chain"},
-        {"ping,status,help,buzz,notify"},
+        {"status,help,buzz,notify"},
         {"file"},
         {"install,shell"},
         {"gradle"},
-        {"render"},
+        {"render,film"},
     };
 
     /** 簇数（与 CLUSTERS 行数一致；验收 grep 对表用）。 */
@@ -383,13 +395,16 @@ public class ToolTags {
     }
 
     /** 未就绪的整簇变灰：返回空串＝可用；否则＝"为什么不可用／需要什么"（人话，界面直接显示）。 */
-    public static String clusterWhy(int i, boolean a11yOk, boolean envOk, boolean shxOk) {
+    public static String clusterWhy(int i, boolean a11yOk, boolean envOk, boolean shxOk, boolean filesOk) {
         if (i == 0 || i == 1) return a11yOk ? "" : Words.TT_W_A11Y;
         if (i == 4) {
             if (!envOk) return Words.TT_W_ENV;
             if (!shxOk) return Words.TT_W_SHX;
             return "";
         }
+        // 12-09：构建环境必须落在公有目录。缺「所有文件访问」时 Home 退到 App 私有目录，
+        // 文件管理器碰不到，装好了也用不上——整簇灰掉，别让人以为能干活。
+        if (i == 5 && !filesOk) return Words.TT_W_FILES;
         return "";
     }
 

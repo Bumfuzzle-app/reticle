@@ -57,4 +57,12 @@
         <item name="android:statusBarColor">#FF000000</item>
         <item name="android:navigationBarColor">#FF000000</item>
     </style>
+    <!-- 出片窗口：肉眼不可见。禁掉启动预览窗与背景压暗，窗口本身也透明。 -->
+    <style name="Theme.Reticle.Film" parent="@android:style/Theme.Translucent.NoTitleBar">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowDisablePreview">true</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowContentOverlay">@null</item>
+    </style>
 </resources>

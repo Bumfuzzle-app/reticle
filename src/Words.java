@@ -210,7 +210,8 @@ public class Words {
     public static volatile String MN_TOC_SUB = "三块内容，点进去看。";
     public static volatile String MN_TOC_INTRO_T = "Reticle 是什么";
     public static volatile String MN_TOC_INTRO_D = "定位、传输、三件授权与边界";
-    public static volatile String MN_TOC_TOOLS_T = "19 个工具";
+    // 数字由 ToolTags.clusterToolCount() 填，加工具不用改这里（12-09 从写死的 19 改过来）
+    public static volatile String MN_TOC_TOOLS_T = "%d 个工具";
     public static volatile String MN_TOC_TOOLS_D = "每个工具的描述原文、参数与实现依赖";
     public static volatile String MN_TOC_FIX_T = "问题排查";
     public static volatile String MN_TOC_FIX_D = "接入、授权、掉线处理";
@@ -310,10 +311,31 @@ public class Words {
 
     // ★120 号单二修（2026-12-01 夜）：功能页推倒重做，新加的几个词
     public static volatile String HF_BUSY = "在忙";
+    // 12-09 第十一轮：功能页的 film 渲染胶囊（独立于工具请求行，可与其它工具并行显示）
+    public static volatile String HF_FILM_TAG = "出片";
+    public static volatile String HF_FILM_PREP = "准备页面…";
+    public static volatile String HF_FILM_FRAMES = "%d/%d 帧";
+    public static volatile String HF_FILM_LEFT = "还剩 %s";
+    public static volatile String HF_FILM_PREVIEW = "抽帧 %d/%d";
+    public static volatile String HF_FILM_PCT = "%d%%";
+    public static volatile String HF_T_SEC = "%d 秒";
+    public static volatile String HF_T_MIN = "%d 分";
+    public static volatile String HF_T_MIN_SEC = "%d 分 %d 秒";
+    public static volatile String HF_T_HOUR = "%d 小时";
     public static volatile String HF_COPIED = "已复制";
     public static volatile String HF_TAP_COPY = "点一下复制工具名";
     public static volatile String HF_SEC_ACT = "动作";
     public static volatile String HF_SEC_TOOL = "工具";
+
+    // 12-09：渲染预热（film／render 的窗口预建）
+    public static volatile String HF_PREHEAT_CAP = "渲染窗口不在，点这里预热";
+    public static volatile String HF_PREHEAT_CAP_D = "预热过程中请不要切换应用，或上滑进入后台等操作";
+    public static volatile String HF_PREHEAT_GO = "预热";
+    public static volatile String HF_PREHEAT_DLG_T = "正在预热渲染窗口";
+    public static volatile String HF_PREHEAT_DLG_M = "加载中（请勿切换应用或上滑进入后台）";
+    public static volatile String HF_PREHEAT_DLG_D = "film 与 render 的窗口建好后，这个弹窗会自己关掉。";
+    public static volatile String HF_PREHEAT_DONE = "预热完成，film 与 render 可以用了。";
+    public static volatile String HF_PREHEAT_FAIL = "预热没完成，稍后再点一次。";
 
     // 12-03 第三版：状态灯、四张权限卡、工具轮播
     public static volatile String HF_SEC_PERM = "权限";
@@ -521,6 +543,22 @@ public class Words {
     public static volatile String NT_ENV_ITEM_FMT = "当前件：%s";
     public static volatile String NT_ENV_PART_FMT = "有几件没成：%s";
     public static volatile String NT_JOIN = " · ";
+    // 12-09 第十一轮：film 渲染通知（启动就发，一秒一次，带保存路径与预估）
+    public static volatile String NT_FILM_T_START = "Reticle 渲染 · %s";
+    public static volatile String NT_FILM_T_DONE = "Reticle 渲染完成 · %s";
+    public static volatile String NT_FILM_T_FAIL = "Reticle 渲染失败 · %s";
+    public static volatile String NT_FILM_T_STOP = "Reticle 渲染已停 · %s";
+    public static volatile String NT_FILM_PREP = "准备页面 · 预计 %s";
+    public static volatile String NT_FILM_PREP_UNK = "准备页面 · 预计时间未知";
+    public static volatile String NT_FILM_FRAME = "%d/%d 帧（%d%%）· 预计还需 %s";
+    public static volatile String NT_FILM_FRAME_UNK = "%d/%d 帧（%d%%）· 算不出剩余时间";
+    public static volatile String NT_FILM_PREVIEW = "抽帧 %d/%d";
+    public static volatile String NT_FILM_SAVE = "保存到 %s";
+    public static volatile String NT_FILM_SAVE_PNG = "保存到 %s（逐张 PNG）";
+    public static volatile String NT_FILM_DONE = "%s · %d KB\n用时 %s";
+    public static volatile String NT_FILM_DONE_PNG = "%s · %d 张 PNG\n用时 %s";
+    public static volatile String NT_FILM_FAIL = "原因：%s\n日志：%s";
+    public static volatile String NT_FILM_STOP = "停在第 %s 秒，文件：%s";
     public static volatile String NT_T_SEC = "秒";
     public static volatile String NT_T_MIN = "分";
     public static volatile String NT_T_HOUR = "小时";
@@ -543,15 +581,13 @@ public class Words {
     // ═══════════ 系统设置里露出的字都放在 res/values/strings.xml（app_name／a11y_desc／a11y_summary／fgs_watchdog_desc） ═══════════
 
     // ═══════════ 给助手的工具说明（高级页「诊断 → MCP 工具」里也逐条显示） ═══════════
-    public static volatile String TL_PING = "回铃测试：确认 Reticle 在线。";
     public static volatile String TL_SHELL = "以 shell 身份跑一条命令，回输出与退出码。pm install 这类装包命令会被拦，要装东西用 install 工具。Android 用的是 toybox 不是 GNU：多模式 grep 要加 -E。";
     public static volatile String TL_SHELL_CMD = "要跑的命令，例如 id、ls /sdcard";
-    public static volatile String TL_NOTE = "一句话：这一步在做什么。用与用户对话相同的语言写，会显示在通知与岛上，写短点";
     public static volatile String TL_SHELL_TIMEOUT = "超时毫秒数，上限 60000；长活儿用 nohup 放后台跑";
     /** render 工具（45 号单 · 出图/出文档）：一句话说清「给内容，得成品」。 */
-    public static volatile String TL_RENDER = "把 markdown 或 html 渲成 PNG 或 PDF，带中文主题；md 与 html 只能给一个。PNG 开透明页渲染，会抢前台、屏幕闪一下，期间别截图；PDF 与 html 离屏不出窗";
+    public static volatile String TL_RENDER = "把 markdown 或 html 渲成 PNG 或 PDF，带中文主题；md 与 html 只能给一个。PNG 走虚拟屏后台出图，只在起窗口时闪一下；PDF 与 html 离屏不出窗。";
     public static volatile String TL_RENDER_STYLE = "PDF 逐项排版覆盖，键名见 help";
-    public static volatile String TD_RENDER_STYLE = "style 只对 format=pdf 生效，是个对象。先按 theme 取一套版式，再把给到的键盖上去，没给的不变，所以传空对象与不传一个样。\n★页边距 pt：marginTop marginBottom marginLeft marginRight，0 到 300。\n★正文：bodySize 5 到 96，bodyMult 行距倍数 0.8 到 5，bodyColor。\n★标题：hSize 一组最多六个数字对应 h1 到 h6，5 到 96；hMult，hColor，hTop1 hTop2 hTopOther 是标题上方距，hBottom1 hBottomOther 是下方距，hCenter1 hCenter2 是否居中，orphan 标题后至少留住的高度。\n★段落 pTop pBottom；列表 liTop liBottom liIndent liIndentStep；引用 quoteSize quoteMult quoteColor quoteBar quoteGap；代码 codeSize codeMult codeColor codeBg codePad codeGap；表格 tableSize tableMult tableColor tableLine tableHeadBg tablePadX tablePadY tableMinW tableMinStart tableGap tableGapBottom；分隔线 hrColor hrGap；页眉 header 开关 headerColor headerLine headerSize；页脚 footer 开关 footerColor footerSize；图片 imgGap；链接 linkColor。\n★颜色写 #RRGGBB 或 #AARRGGBB，也可以给 0xFF 开头的整数；布尔写 true 或 false，也认 1 与 0。\n★font 给静态 TrueType 的路径，绝对路径或相对运行目录，读不到直接报错，不给就用系统字体。只认静态 ttf，ttc OTF 可变字体在 PDF 里会退化成路径。\n★粗体：bold 认 auto fake 与 real，默认 auto。auto 是运行目录有 pdf-bold.ttf 就用真粗体，没有就走假。fake 是系统合成加粗，PDF 里写成路径，看着粗但字形不是设计好的；real 换一份粗体字重，先看 style.fontBold，再看运行目录/fonts/pdf-bold.ttf，都没有就用系统 DroidSansBoldBBK.ttf，真粗体在 PDF 里是真字形，还能搜能选。\n★纸张固定 A4，要改纸张用 width；分页与标题不落单这类规则不受 style 影响。键名拼错会明说，超出范围也会明说。目录书签这一版不做。";
+    public static volatile String TD_RENDER_STYLE = "style 的键名与取值范围见 style 参数本身，冲突以 schema 为准。只对 format=pdf 生效，传空对象与不传一个样；颜色写 #RRGGBB 或 #AARRGGBB，布尔认 true／false 与 1／0；font 只认静态 ttf；纸张固定 A4，改纸张用 width。";
 
     // ── 粗体与字体页，1.1.49 ──
     public static volatile String RP_BOLD_FAKE = "假（系统合成加粗）";
@@ -598,12 +634,130 @@ public class Words {
     public static volatile String TL_RENDER_MD = "Markdown 源码，支持标题、列表、表格、代码、引用、图片";
     public static volatile String TL_RENDER_HTML = "完整 HTML 页面，要精细排版时用；与 md 只能给一个";
     public static volatile String TL_RENDER_FORMAT = "png ／ html ／ pdf；pdf 是 A4，文字可选中";
-    public static volatile String TL_RENDER_WIDTH = "输出宽度，单位 px";
+    public static volatile String TL_RENDER_WIDTH = "输出宽度，单位 px，120 到 2000；默认 794";
     public static volatile String TL_RENDER_SCALE = "缩放倍数，1 到 4";
     public static volatile String TL_RENDER_CROP = "PNG 裁切：none ／ auto ／ x,y,w,h";
-    public static volatile String TL_RENDER_OUT = "输出到哪个文件";
+    public static volatile String TL_RENDER_OUT = "输出文件名，不带扩展名，落在运行目录的 render 子目录；只收文件名，不收路径；不给就按时间自动起名；要给用户留成品，用 file 的 save";
     public static volatile String TL_RENDER_THEME = "版式：default ／ poster ／ invoice";
-    public static volatile String RP_RENDER_NOSTART = "渲染窗口没起来：App 现在在后台，系统拦了后台启动界面。把 Reticle 拉到前台再调 render（只要文档不要图就用 format=pdf，它离屏渲染不需要窗口）。";
+    public static volatile String TL_FILM = "把一页网页逐帧录成 mp4；页面源码先写成文件，src 指路径；preview=1 只出抽帧 PNG，几秒看效果；id 查单、recent 列单、stop=1 停单；预计超 90 秒立刻回单号，不到 90 秒的最多同步等 50 秒，没出完也回单号。";
+    public static volatile String TL_FILM_SRC = "页面源码文件：先把整页写成 .html（例如 shell 里 cat > 运行目录/src/a.html <<'EOT'），再给这里路径。给绝对路径；只给文件名或相对路径时读运行目录下的 src/。单边 ≤3840、宽高偶数、fps ≤60、时长 ≤120 秒。页面必须声明 window.DEMO = {width,height,fps,duration}、实现 renderAt(t)、资源加载完（fonts 与图片 decode）置 window.__ready = true；禁 rAF 与 Date.now。文件上限 4 MB；估时超四小时直接拒，要硬投给 force=1";
+    public static volatile String TL_FILM_OUT = "输出文件名，不带扩展名，落在运行目录的 film 子目录；只收文件名，不收路径；不给就按时间自动起名；preview=1 时只决定 PNG 落在同一目录，不写 mp4；要给用户留成品，用 file 的 save";
+    public static volatile String TL_FILM_AUDIO = "是否合成音轨，1 有 0 无";
+    public static volatile String TL_FILM_STILLS = "抽帧时间点，秒，逗号分隔，最多 15 个，例如 0,1.5,3；自查给 2 到 3 张就够，每张几百 KB 会占上下文";
+    public static volatile String TL_FILM_CANVAS = "页面用 canvas 2D 画图时给 1（软件层，否则逐帧内容不更新）；纯 DOM 与 SVG 不用开";
+    public static volatile String TL_FILM_MOTION = "运动模糊：0 关（默认）；2 到 4 是每帧子帧数，越大越糊，耗时成倍";
+    public static volatile String TL_FILM_PREVIEW = "1＝只抽帧出 PNG，不建编码器不写 mp4，几秒出图，用来核对自己写的页面渲成什么样；要配 stills，最多 15 个时间点";
+    public static volatile String TL_FILM_RANGE = "只渲这一段，写法 开始,结束 两个秒数，例如 60,62；出的是独立小片，PTS 从 0 起，音轨也按这一段裁";
+    public static volatile String TL_FILM_ID = "单号，就是 out 的基名（不带 .mp4）；给了只查这一单，不出片";
+    public static volatile String TL_FILM_RECENT = "列最近 N 单的状态与片长，N 最多 20；给了只列单，不出片";
+    public static volatile String TL_FILM_STOP = "1＝停掉正在出片的单：照常收尾，文件可播，只留已渲那一段；编码器还有缓冲，会多渲十几帧才真停";
+    public static volatile String TL_FILM_KEEP = "配 stop 用：0 保留已渲部分（默认），1 连成品文件一起删";
+    public static volatile String TL_FILM_FORCE = "1＝跳过估时门硬投；只在你知道要等很久、愿意插电别熄屏时用，preview 不受影响";
+    public static volatile String RP_RENDER_NOSTART = "渲染窗口没起来：自起被系统拦，shell 也没起成。把 Reticle 拉到前台（窗口不在就在功能页点预热胶囊），再调 render；只要文档不要图就改用 format=pdf，它离屏渲染不需要窗口。";
+    public static volatile String RP_RENDER_NOHOT = "渲染窗口被系统回收了，这一单没法跑。恢复：把 Reticle 拉到前台，点功能页的「渲染窗口不在，点这里预热」胶囊；或在高级页打开「进入应用时自动预热」，再进一次 App。然后重调 render。";
+    public static volatile String RP_RENDER_WARM = "渲染实例正在预热，等一秒再调 render。";
+    public static volatile String RP_FILM_NOHOT = "出片窗口被系统回收了，这一单没法跑。恢复：把 Reticle 拉到前台，点功能页的「渲染窗口不在，点这里预热」胶囊；或在高级页打开「进入应用时自动预热」，再进一次 App。然后重调 film。";
+    public static volatile String RP_RENDER_BUSY = "上一单还在渲染，等它跑完再调。";
+    public static volatile String RP_FILM_BUSY = "上一单还在出片，等它跑完再调。";
+    public static volatile String RP_FILM_BUSY_JOB = "上一单还在出片：%s。用 film(id=\"%s\") 查进度，或 stop=1 停掉它。";
+
+    // 12-08 第三轮：契约失败分话。每种都说实际值与上限，模型才能自己改页面重试
+    public static volatile String RP_FILM_C_READY = "页面 10 秒内没置 window.__ready = true。资源加载完（document.fonts.ready 与图片 decode）再置它。";
+    public static volatile String RP_FILM_C_DEMO = "DEMO 不完整：width=%s height=%s fps=%s duration=%s，四个都要正数。";
+    public static volatile String RP_FILM_C_SIZE = "页面尺寸 %d×%d 超出上限：单边 ≤3840，宽高都必须是偶数。";
+    public static volatile String RP_FILM_C_FPS = "帧率 %d 超出上限 60。";
+    public static volatile String RP_FILM_C_DUR = "片长 %.1f 秒超出上限 120 秒。";
+    public static volatile String RP_FILM_C_ODD = "页面尺寸 %d×%d 有奇数边：编码器要求宽高都是偶数。";
+    public static volatile String RP_FILM_C_RENDERAT = "页面没有 renderAt(t)。契约三样：window.DEMO、window.__ready、renderAt(t)。";
+    public static volatile String RP_FILM_C_CODEC = "编码器没有可用档：%d×%d @%d fps 试了 %d 档全挂。";
+    public static volatile String RP_FILM_C_ASPECT = "页面尺寸 %d×%d 的短边只有 %d 像素，编码器认不了。高度要到 128 以上，宽度也没有更小的档，把短边提到 128 再试。";
+    public static volatile String RP_FILM_C_FAIL = "出片失败，日志见 %s";
+    public static volatile String RP_FILM_TAIL = "%s（末 %d 行）";
+    public static volatile String RP_FILM_NO_SRC = "没给 src：先把整页写成 .html 文件，再用 src 给路径；只给文件名就读运行目录下的 src/。";
+    public static volatile String RP_FILM_HTML_GONE = "html 参数已废：页面源码改成写文件，src 给路径（只给文件名就读运行目录下的 src/）。";
+    public static volatile String RP_FILM_SRC_BAD = "读不到源码：%s（%s）。把整页写成一个 .html 再调，或换 src 路径。";
+    public static volatile String RP_FILM_SRC_READ = "源码：%s（%s，改于 %s）";
+    public static volatile String RP_FILM_SRC_GONE = "这单的源码文件已经不在了";
+    public static volatile String RP_FILM_SRC_STALE = "源码在出片后改过（现在 %s，%s）——这单的成品是旧版，要新版就重出一遍";
+    public static volatile String RP_FILM_RECENT_SUM = "合计：%s";
+    public static volatile String RP_FILM_CLEANED = "单号 %s 的运行记录已清（中间件删掉了），成品与索引还在";
+    public static volatile String RP_OUT_NO_PATH = "out 只收文件名，不收路径（收到的是 %s）。成品落在 %s；要搬到别处用 shell，要给用户留成品用 file 的 save。";
+    public static volatile String RP_FILM_STILL_SAME = "注意：这 %d 张抽帧一模一样，逐帧内容没变。两处最常见：页面用 canvas 2D 画却没给 canvas=1；或 renderAt(t) 没按 t 改画面（用了 rAF、Date.now()、未播种随机）。";
+    public static volatile String RP_FILM_OVERWRITE = "同名文件已存在，已覆盖：%s";
+    public static volatile String RP_FILM_TIMEOUT_ID = "。这一单是 %s，用 film(id=\"%s\") 查进度，别重投。";
+    public static volatile String RP_FILM_SOFT = "这一单还在渲，已等 %d 秒，先给单号：%s\n已渲 %d/%d 帧，第 %s / %s 秒\n用 film(id=\"%s\") 查进度；别重投，会撞「上一单还在出片」。";
+    public static volatile String RP_FILM_NO_DEMO = "页面契约不完整：没有 window.DEMO = {width,height,fps,duration}。";
+    public static volatile String RP_FILM_NO_RENDERAT = "页面契约不完整：没有 renderAt(t)。";
+    public static volatile String RP_FILM_ENC = "编码：%s %d×%d @%d fps（第 %d/%d 档）";
+    public static volatile String RP_FILM_ENC_SCALED = "编码：%s %d×%d（页面 %d×%d，退到第 %d/%d 档）";
+    public static volatile String RP_FILM_STILL_SKIP = "抽帧跳过：%s 秒超出片长 %.1f 秒";
+    public static volatile String RP_FILM_STILL_PATH = "抽帧：%d 张（回图带前 %d 张）";
+
+    // 12-08 第六轮：preview 只抽帧不编码；stills 上限 3 → 15，超了直接拒并点名
+    public static volatile String RP_FILM_STILL_MAX = "stills 给了 %d 个时间点，上限 %d 个；挑关键几秒，自查 2 到 3 张就够。";
+    public static volatile String RP_FILM_PREVIEW_NO_STILLS = "preview=1 要看帧，得给 stills，例如 0,1.5,3，最多 15 个时间点。";
+    public static volatile String RP_FILM_PREVIEW_HEAD = "预览 %d 张，只抽帧，不写视频";
+    public static volatile String RP_FILM_PREVIEW_LINE = "%s 秒 → %s";
+    public static volatile String RP_FILM_PREVIEW_SKIP = "预览跳过：%s 秒超出片长 %.1f 秒";
+    public static volatile String RP_FILM_PREVIEW_MS = "耗时：%d ms";
+    public static volatile String RP_FILM_PREVIEW_NONE = "预览一张都没出来，日志见 %s";
+
+    // 12-08 第七轮：range 只渲一段（音轨按段裁，用户选的 A 案）；出片返回整段搬进 Words，音轨按实际报
+    public static volatile String RP_FILM_RANGE_BAD = "range 要写成 开始,结束 两个秒数，例如 60,62；收到的是 %s";
+    public static volatile String RP_FILM_RANGE_OOB = "range %s 超出片长 %.1f 秒：开始要 ≥0、结束要大于开始、且不超过片长。";
+    public static volatile String RP_FILM_RANGE_LINE = "范围：%s → %s 秒（独立小片，PTS 从 0 起）";
+    public static volatile String RP_FILM_ACCEPT = "已开工：%s\n预计 %s（%d×%d / %d fps / %s 秒，motion %d）\n在后台跑，用 film(id=\"%s\") 查进度，stop=1 停掉它";
+    public static volatile String RP_FILM_ACCEPT_TIP = "息屏后多数设备会降频 CPU 导致渲染耗时大幅增加，尽量不要息屏。";
+    public static volatile String RP_FILM_TOO_LONG = "这单预计 %s，超过上限 4 小时。把时长降到 %s 秒以内，或换更小的尺寸；确实要投就给 force=1。";
+    public static volatile String RP_FILM_DONE = "已出片";
+    public static volatile String RP_FILM_PATH = "路径：%s";
+    public static volatile String RP_FILM_DUR = "时长：%d ms，%d 帧";
+    public static volatile String RP_FILM_SIZE = "大小：%d KB";
+    public static volatile String RP_FILM_AUDIO_ON = "音轨：有";
+    public static volatile String RP_FILM_AUDIO_OFF = "音轨：无";
+    public static volatile String RP_FILM_AUDIO_NONE = "音轨：无（页面没给 window.PCM，已跳过）";
+    public static volatile String RP_FILM_MS = "耗时：%d ms";
+
+    // 12-08 第八轮：停单与查单
+    public static volatile String RP_FILM_STOP_TAKEN = "已受理停机：正在收尾（编码器还有缓冲，会多渲十几帧）。这单跑完会回实际停在第几秒。文件保留：%s";
+    public static volatile String RP_FILM_STOP_KEEP = "已受理停机：编码器还有缓冲，会多渲十几帧；成品文件收尾后删掉（%s）";
+    public static volatile String RP_FILM_STOP_IDLE = "现在没有在出片的单，没有可停的。";
+    public static volatile String RP_FILM_STOP_OTHER = "正在出片的是 %s，不是 %s。要停它就别带 id。";
+    public static volatile String RP_FILM_STOPPED_HEAD = "已停在第 %s 秒（第 %d 帧 / 共 %d 帧）";
+    public static volatile String RP_FILM_STOPPED_PATH = "路径：%s";
+    public static volatile String RP_FILM_STOPPED_SIZE = "大小：%d KB（只含已渲那一段）";
+    public static volatile String RP_FILM_STOPPED_DEL = "按 keep=1 删掉了成品：%s";
+    public static volatile String RP_FILM_STOPPED_MS = "耗时：%d ms";
+    public static volatile String RP_FILM_JOB_RUN = "单号 %s，正在出片";
+    public static volatile String RP_FILM_JOB_RUN_LINE = "进度：%d / %d 帧（%d%%），第 %s 秒 / 共 %s 秒";
+    public static volatile String RP_FILM_JOB_ETA = "已用：%d 秒，预计还要 %d 秒";
+    public static volatile String RP_FILM_JOB_ETA_NONE = "已用：%d 秒（帧还没开始喂，估不出剩余）";
+    public static volatile String RP_FILM_JOB_DONE = "单号 %s，已完成";
+    public static volatile String RP_FILM_JOB_FAIL = "单号 %s，失败";
+    public static volatile String RP_FILM_JOB_FAIL_WHY = "原因：%s";
+    public static volatile String RP_FILM_JOB_LOG = "日志：%s";
+    public static volatile String RP_FILM_JOB_STOP = "单号 %s，已停在第 %s 秒（第 %d 帧 / 共 %d 帧）";
+    public static volatile String RP_FILM_JOB_STOP_GONE = "成品已按 keep=1 删掉";
+    public static volatile String RP_FILM_JOB_DEAD = "单号 %s，没有在跑（进程退出或被杀），断点停在第 %s 秒 / 共 %s 秒";
+    public static volatile String RP_FILM_JOB_DEAD_WHY = "文件不可播：MediaMuxer 只在正常收尾时写 moov；不做续渲，这一单得重出";
+    public static volatile String RP_FILM_JOB_DUR = "时长：%d ms，%d 帧";
+    public static volatile String RP_FILM_JOB_SIZE = "大小：%d KB";
+    public static volatile String RP_FILM_JOB_STILL = "抽帧：%d 张";
+    public static volatile String RP_FILM_JOB_PREVIEW = "这一单是 preview，只出了 PNG，没有 mp4";
+    public static volatile String RP_FILM_JOB_STILL_LINE = "  %s 秒 → %s";
+    public static volatile String RP_FILM_NOJOB = "没有这单：%s";
+    public static volatile String RP_FILM_NOJOB_EMPTY = "。索引里还一单都没有。";
+    public static volatile String RP_FILM_NOJOB_LIST = "。最近这几单：";
+    public static volatile String RP_FILM_RECENT_HEAD = "最近 %d 单";
+    public static volatile String RP_FILM_RECENT_EMPTY = "索引里还一单都没有。出过一单之后 recent 才有东西。";
+    public static volatile String RP_FILM_RECENT_RUN = "%s  出片中 %d%%  %s";
+    public static volatile String RP_FILM_RECENT_DONE = "%s  完成 %s 秒  %s";
+    public static volatile String RP_FILM_RECENT_FAIL = "%s  失败  %s";
+    public static volatile String RP_FILM_RECENT_STOP = "%s  停在第 %s 秒  %s";
+    public static volatile String RP_FILM_RECENT_DEAD = "%s  中断在第 %s 秒，不可播  %s";
+    public static volatile String RP_FILM_RECENT_NOSTATE = "%s  没有状态文件  %s";
+    public static volatile String RP_FILM_RECENT_CLEANED = "%s  记录已清，成品还在  %s";
+    public static volatile String RP_FILM_RECENT_PREVIEW = "%s  预览 %d 张  %s";
     public static volatile String TL_SHOT = "截当前屏幕，系统级，游戏画面也不黑屏，别和 ocr 同时调，一条一条来";
     public static volatile String TL_ACT = "执行一个手势：点按、长按、滑动或系统按键。坐标一律 0~1 比例。";
     public static volatile String TL_ACT_ACTION = "tap ／ longpress ／ swipe ／ key";
@@ -662,7 +816,6 @@ public class Words {
     public static volatile String NT_ISLAND_STATUS = "胶囊";
 
     // ═══════════ 助手回话 · 工具结果（RP_ = reply；界面上看不到，是给助手看的那几句话） ═══════════
-    public static volatile String RP_HELLO = "hello：Reticle 在线";
 
     // buzz
     public static volatile String RP_BUZZ_FMT = "已震动 %dms（纯震动：不发声／不弹通知／不亮屏；静音穿透＝%s）";
@@ -802,7 +955,7 @@ public class Words {
     public static volatile String RP_DIAG_FMT = "第%d位最像'%s'/次'%s'，两位差%s";
 
     // ═══════════ 38 号单（2026-10-10）· 新增：状态可见性 / 自测 / 帮助 ═══════════
-    public static volatile String TL_STATUS = "报状态：版本、无障碍与 Shizuku、看门狗、前台应用、端口";
+    public static volatile String TL_STATUS = "确认 Reticle 在不在线，报版本、宿主包、无障碍与 Shizuku、看门狗、前台应用、端口";
     public static volatile String TL_HELP = "通用注意事项：force-stop Reticle 会断掉全部工具，不自愈；两个写动作同时发，后到的直接被拒。不带参数＝疑难杂症，tool=<名>＝单个工具全文";
     public static volatile String TL_ACTTEST = "动作自测靶，依次试 tap，长按，输入，滑动，返回";
 
@@ -832,7 +985,7 @@ public class Words {
     public static volatile String RP_INSTALL_NOTE = "正在替换 App：连接会断 1 秒级（通常一两秒、自己回来）；恢复后用 status 复查，或读 /sdcard/Reticle/logs/install-last.txt。安装已在后台开始。";
 
     /** 39 号单 · 断流人话（请求超时／服务端出意外时回给助手的那句，替代英文堆栈）。 */
-    public static volatile String RP_BUSY_TIMEOUT = "请求处理超时（超过 60 秒）";
+    public static volatile String RP_BUSY_TIMEOUT = "请求处理超时（超过 %d 秒）：任务可能还在后台跑，先别重发";
     public static volatile String RP_BUSY_ERR = "服务端处理时出意外中断";
     public static volatile String RP_BUSY_PREFIX = "这条请求没跑完：";
     public static volatile String RP_BUSY_TAIL = "。常见于设备端正在装包/换 App（连接会断，1 秒级、自己回来，属正常）：稍等片刻用 status（或 /selfcheck）复查即可；装机时若无人回话，重新打开一次 App 或发一条广播即可叫醒它。";
@@ -930,6 +1083,7 @@ public class Words {
         + "· render 报「渲染窗口没起来」：App 在后台被拦了，把 Reticle 拉到前台，或改用 format=pdf\n"
         + "\nshell\n"
         + "· grep 明明有却回空：多模式必须 grep -E，a\\|b 在 toybox 里不认\n"
+        + "· toybox 方言：/sdcard 上 find 要加 -L（不加只回路径、退出码仍 0）；sort 没有 -h；awk 没有 /i；没有 cat -n 与 rev；grep -E 不认 \\b，要词边界拆两条\n"
         + "· 命令超时：单条上限 60 秒，长活儿 nohup 放后台，过一会儿再读结果文件\n"
         + "\n装包与断线\n"
         + "· 装完还是旧版：认 dumpsys package <包名> 的 lastUpdateTime，别看截图；装 Reticle 自己会断几秒\n"
@@ -941,6 +1095,7 @@ public class Words {
     public static volatile String HP_INDEX_GUIDE = "另一条路与路径地图：help tool=guide\n";
     public static volatile String HP_INDEX_HEAD = "Reticle 工具（共 %d 个，一行一个）：\n";
     public static volatile String HP_INDEX_POINT = "某工具详情：help tool=<名字>（例 help tool=scroll_to_text）\n";
+    public static volatile String HP_INDEX_MORE = "（还有 %d 个工具，见 help tool=guide）\n";
     public static volatile String HP_INDEX_TAIL = "另一条路：在手机上做 App＝先用 gradle download=1 把构建机器装好，工程里照 README.md 用 bin/run 出包，装包用 install；构建目录默认 /sdcard/Reticle/工程（build.conf 写 PROJECT_DIR= 可指走）。\n";
     public static volatile String HP_ITEM_LINE = "· %s —— %s\n";
     public static volatile String HP_TOOL_HEAD = "【%s】%s\n";
@@ -1278,8 +1433,8 @@ public class Words {
 
     // ═══════════ 77 号单（2026-10-16）· 工具全文（tools/list 只留一行，全文挪到这里，help tool=X 取用） ═══════════
     public static volatile String TD_PING = "回铃测试：确认 Reticle 在线（返回一句 hello）";
-    public static volatile String TD_SHELL = "在你的手机上以 shell 身份执行一条命令，返回输出和退出码。exit=真实退出码；默认 30 秒没跑完就掐断进程并回 timeout=1，timeout_ms 上限 60000；stdout／stderr 都空时回 ‹空›。\n★Android 用的是 toybox，不是 GNU（任何机型都成立）：①多模式一律 grep -E——写成 grep 'a|b' 那种竖线交替会静默回空，看着像「没有匹配」；②在 /sdcard 上 find 必须加 -L，否则只回路径本身、退出码还是 0；③sort 没有 -h（用 -n）；④awk 没有 /i 正则标志（用 tolower()）；⑤没有 cat -n、没有 rev。\n★工具本身的硬限制：①单条 60 秒硬超时，更长的用 nohup sh 脚本.sh > 日志 2>&1 & 后台跑，再另发一条读结果；②别用 nohup sh -c '……' & 包一层（会被连进程组收掉，留下半成品）；③别写 cd A && CMD &——cd 会进后台子 shell、前台仍在原地，写 cd A; CMD &；④写动作互斥：长命令占着锁时后续 tap／swipe 会被拒，返回里会说还要等几秒。\n★其它常踩：settings put 常不落地（改 content insert，且值里不能带冒号）；pm install 读不到 /sdcard 上的 apk（先 cp 到 /data/local/tmp）；启动 App 用 am start -n <组件>，别用 monkey（实测会把系统方向锁定关掉）；判断某个 /sys 节点能不能用要直接按路径试读，别先 ls（目录被拒不等于单文件不可读）；拿 sysfs／proc 计数器当数据源前，先连读两次确认数字在变；diff 默认 unified 格式，判增删看行首的 ^+ 与 ^-，别看 < 与 >。"
-        + "\n★会静默骗人的，空输出不等于没匹配、没找到：①unzip -Z1 回空，列 zip 条目一律用 zipinfo -1；②sed -i 没命中时退出码仍是 0，改完必须 grep 或 diff 复核；③ls 遇只含隐藏项的目录静默回空，看目录一律 ls -la；④find 的 -L 要紧跟命令、放在路径前，放到后面报 bad arg 并回空；⑤grep -E 也不认 \\b（报 trailing backslash），要词边界就拆成两条命令。\n"
+    public static volatile String TD_SHELL = "在你的手机上以 shell 身份执行一条命令，返回输出和退出码。exit=真实退出码；默认 30 秒没跑完就掐断进程并回 timeout=1，timeout_ms 上限 60000；stdout／stderr 都空时回 ‹空›。\n★Android 用的是 toybox，不是 GNU：多模式一律 grep -E，其余方言（find -L、sort -h、awk /i、cat -n、rev）见 help 无参页。\n★工具本身的硬限制：①单条 60 秒硬超时，更长的用 nohup sh 脚本.sh > 日志 2>&1 & 后台跑，再另发一条读结果；②别用 nohup sh -c '……' & 包一层（会被连进程组收掉，留下半成品）；③别写 cd A && CMD &——cd 会进后台子 shell、前台仍在原地，写 cd A; CMD &；④写动作互斥：长命令占着锁时后续 tap／swipe 会被拒，返回里会说还要等几秒。\n★其它常踩：settings put 常不落地（改 content insert，且值里不能带冒号）；pm install 读不到 /sdcard 上的 apk（先 cp 到 /data/local/tmp）；启动 App 用 am start -n <组件>，别用 monkey（实测会把系统方向锁定关掉）；判断某个 /sys 节点能不能用要直接按路径试读，别先 ls（目录被拒不等于单文件不可读）；拿 sysfs／proc 计数器当数据源前，先连读两次确认数字在变；diff 默认 unified 格式，判增删看行首的 ^+ 与 ^-，别看 < 与 >。"
+        + "\n★会静默骗人的，空输出不等于没匹配、没找到：①unzip -Z1 回空，列 zip 条目一律用 zipinfo -1；②sed -i 没命中时退出码仍是 0，改完必须 grep 或 diff 复核；③ls 遇只含隐藏项的目录静默回空，看目录一律 ls -la；④find 的 -L 要紧跟命令、放在路径前，放到后面报 bad arg 并回空；\n"
         + "★会把自己弄死的：①pkill -f 关键字会匹配到自己那条命令行，等于自杀（exit 143 且无输出），先 ps 取 pid 再 kill pid；②toybox 的 sh 没有进程替换，<( ) 直接 syntax error，先落临时文件再 grep；③超时被叫停时已产生的输出会被吞，返回码是 -888 而不是普通超时，判死活看 ps 与日志末行；④单条返回有总量上限，超了在中间截断，大输出先写 /data/local/tmp/x.log 再 tail 读。\n"
         + "★命令跟想的不一样：①du -sk 是块占用，对账与判截断用 du -sb；②strings 默认 -n 4，会吃掉 } 与 ; 这类单字符行，要源码级文本用 -a -n 1；③cat -A 与 head -n -1 也没有；④sed 的 s 用 | 当分隔符时，模式里的 || 会被拆开，改用 # 或 @；⑤awk -v 会解释 \\n 与 \\t，模式里含反斜杠时改用 ENVIRON[] 或从文件读；⑥dumpsys 接 head 或 grep -m1 会在 stderr 留 Broken pipe，exit 仍 0，值仍可信；⑦grep 的 [] 里放多字节字符会按字节拆，写成 [。：；（）] 会命中一行标点都没有的行，查标点要 grep -o '字' | wc -l 逐字过；⑧awk 的 substr 与 index 也按字节算，拿去切中文字符串会切出半截乱码，改中文一律整串替换或按行 head／tail 拼，别按字节切。\n"
         + "★排查配方：①进程莫名消失，dumpsys activity exit-info <包名>，reason 3 低内存／10 人为或清理器／16 升级；②app_process 崩了只留一行 Aborted，真因在 logcat -b crash -d -t 60；③判下载速度至少下满 5 MB 或跑满 20 秒，同时报 size 与 time；④构建类命令不要同发，快命令同 block 只会串行，不必拆成七八次往返。";
@@ -1325,7 +1480,7 @@ public class Words {
     public static volatile String TD_BUZZ = "震动提醒：使手机震动一次，表示「有消息找你」。仅震动——不发声、不弹出通知、不点亮屏幕。";
     public static volatile String TD_BUZZ_MS = "震动时长毫秒（可选，默认 300；上限 10000）";
     public static volatile String TD_BUZZ_DRY = "dry：1＝只验通路、不震动（自检／健康巡检用；默认 0＝真震）";
-    public static volatile String TD_STATUS = "一句话报状态：第一行是版本与「宿主：<包名>」——三个包同一份源码，先看它确认连的是哪个包（岛包功能更多，行为会不一样）。其余报三件套（无障碍在册＋连接态／所有文件访问／自检结论）、看门狗累计救回次数与最近时间、前台包名、MCP 端口、日志尾几行。只想看自检可以直接 GET /selfcheck，免鉴权、不用带令牌。";
+    public static volatile String TD_STATUS = "一句话报状态，也用来确认在线：纯本地读取，不碰系统权限。第一行是版本与「宿主：<包名>」——三个包同一份源码，先看它确认连的是哪个包（岛包功能更多，行为会不一样）。其余报三件套（无障碍在册＋连接态／所有文件访问／自检结论）、看门狗累计救回次数与最近时间、前台包名、MCP 端口、日志尾几行。只想看自检可以直接 GET /selfcheck，免鉴权、不用带令牌。";
     public static volatile String TD_HELP = "help 是索引，不是教程（只回助手，界面上不显示）\n· 不带参数＝疑难杂症：症状 → 怎么办，工具出错先看这里\n· tool=<名字>＝那一个工具的全文：说明、参数、例子\n· tool=guide＝目录地图与几条底色约定\n· 工具名与一句话用途看 tools/list；工具失败时回话末尾会带 help tool=<名>";
     public static volatile String TD_ACTTEST = "动作类自测靶：开 Reticle 自己的小窗口，依次试 tap／长按／输入／滑动／返回并回报每步结果（会短暂占用前台，只在需要自测动作时用）。";
     public static volatile String TD_DOWNLOAD = "下载一个文件到手机（不用开浏览器，也不依赖 Shizuku）。小文件（默认 8MB 以内）当场下完并回报路径＋sha256；大文件立刻返回任务号，下载转后台继续，进度显示在通知栏，用 download 查。只能存到 Reticle 的 dl 目录或 /sdcard/Download（别的目录写不进去，会当面回人话）。要落别处（如 /data/local/tmp）就先下到 Download，再用 shell 的 mv 搬。★在 App 界面里直接调它必须放子线程，MCP 侧天然在子线程，不用管。";
@@ -1391,7 +1546,7 @@ public class Words {
     /** 工程目录＝写进 build 描述（陌生 AI 不必翻现场就知道往哪儿放手写工程）。 */
     public static volatile String TL_BUILD_WHERE = "构建目录默认 /sdcard/Reticle/工程，也可在 /sdcard/Reticle/build.conf 写 PROJECT_DIR 指走";
     /** help 不带参数时先说的话（面向陌生用户：这机器怎么用、要干嘛先看哪）。 */
-    public static volatile String HP_NOTE_LINE = "· 每次调工具都带 note：一句话写清这一步在做什么，用用户对话的语言；通知与岛上显示的就是这一句。用户可在高级页关掉。\n";
+    public static volatile String HP_NOTE_LINE = "· 每个工具都有 note 参数，可省：写了就显示在通知与岛上，用用户对话的语言写短；不写则显示工具名与动作。用户可在高级页关掉。\n";
     public static volatile String HP_FIRST = "你该先知道的几件事：\n"
         + "· 你在一台真手机上：tap／swipe／input 都是真动手。动手前先用 ui（控件树）或 ocr（认字）看清屏幕，别盲点。\n"
         + "· 坐标一律 0~1 比例（正中＝0.5,0.5）；按文字找东西优先用 tap_text。\n"
@@ -1638,12 +1793,13 @@ public class Words {
         + "· texts 整屏文字按行列出：t 文字＋b 矩形（中心自算），不依赖能不能点，控件树读不到时用它\n"
         + "· windows 列可见窗口，含分屏、小窗、悬浮窗\n"
         + "例子：{\"action\":\"shot\"}｜{\"action\":\"ui\"}｜{\"action\":\"ocr\",\"region\":[0,0,0.5,0.5]}";
-    public static volatile String TD_FILE = "文件两件事，各走各的\n· download：任意 url 下文件，只能落 dl 目录或 /sdcard/Download；只给 id 是查进度\n· 表格只认 xlsx、xlsm、csv：info 画像｜read 取区间｜query 跑 SQL｜export 转 xlsx 或 csv｜preview 把表排成 PDF｜find 按名找表\n· xls 与 et 读不了，先另存 xlsx；ods 同理\n· 别的文件不归这里：文本、代码、日志用 shell cat／head，图片用 see\n· csv 只有一张表，别传 sheet；表内小标题行会被当成数据，聚合前自己过滤\n· find 只扫 Download/WeiXin、Download、Documents 三层，只命中表格后缀\n· name 两用：download 时是文件名，find 时是名字片段，可用星号通配\n例子：{\"action\":\"info\",\"path\":\"数据.xlsx\"}｜{\"action\":\"query\",\"sql\":\"select count(*) from t1\"}";
+    public static volatile String TD_FILE = "文件三件事，各走各的\n· download：任意 url 下文件，只能落 dl 目录或 /sdcard/Download；只给 id 是查进度\n· 表格只认 xlsx、xlsm、csv：info 画像｜read 取区间｜query 跑 SQL｜export 转 xlsx 或 csv｜preview 把表排成 PDF｜find 按名找表\n· xls 与 et 读不了，先另存 xlsx；ods 同理\n· 别的文件不归这里：文本、代码、日志用 shell cat／head，图片用 see\n· csv 只有一张表，别传 sheet；表内小标题行会被当成数据，聚合前自己过滤\n· find 只扫 Download/WeiXin、Download、Documents 三层，只命中表格后缀\n· name 两用：download 时是文件名，find 时是名字片段，可用星号通配\n· save 是复制不是移动，源文件留着；视频进 Movies/Reticle、图片进 Pictures/Reticle；重名时系统自己加序号\n例子：{\"action\":\"info\",\"path\":\"数据.xlsx\"}｜{\"action\":\"query\",\"sql\":\"select count(*) from t1\"}";
     public static volatile String TD_ACT = "一个手势\n· tap 与 longpress 用 x y，swipe 用 x1 y1 x2 y2，key 只认 back／home／recents\n· 坐标一律 0~1 比例，正中是 0.5 0.5\n· ms 是按住或滑动毫秒：tap 默认 60，longpress 800，swipe 300\n例子：{\"action\":\"tap\",\"x\":0.5,\"y\":0.5}｜{\"action\":\"swipe\",\"x1\":0.5,\"y1\":0.8,\"x2\":0.5,\"y2\":0.2}";
     public static volatile String TD_GRADLE = "构建机器：装好就能编任何 Gradle 工程\n· 不带参数：查。就位返回运行时位置、两档版本、AI 手册路径；缺件返回缺哪几件、共多少 MB\n· doc=1：返回完整手册全文，不需要环境就位；换版本、换 platform、踩坑全在里面\n· download=1：缺件就开始下，立刻返回源与计划；再调一次返回进度、速度、预计剩余\n· dir 换料仓位置（默认本包运行目录下的 chain）\n· 部署完铺四样：bin/run 起构建、bin/run.worker 真跑、bin/st 看状态、README.md 手册\n· 料仓里的件可整个替换，能跑就算数；自己下的料扔 .inbox，按字节数与 sha256 认领\n例子：{}｜{\"doc\":1}｜{\"download\":1}｜{\"dir\":\"/sdcard/我的仓\"}";
     public static volatile String TD_INSTALL = "装 APK\n· apk 给完整路径；dir 给工程目录，自动找最新产物\n· 大概率拉起系统安装页，需要用户点「授权本次安装」\n· 装没装上看 lastUpdateTime，不看截图；装机超时不等于失败\n例子：{\"apk\":\"/sdcard/Download/a.apk\"}｜{\"dir\":\"/sdcard/ReticleExp/工程\"}";
     public static volatile String TD_CHAIN = "装构建环境\n· install 装料（后台跑）｜status 看进度，默认这个\n· name 选件：jdk／syslib／gradle／plat／bt／ptools／basic\n· 只认登记过 sha256 的件，没登记的一律不装\n· 工程依赖的 jar 与 aar 不归它，走工程自己的仓\n例子：{\"action\":\"status\"}｜{\"action\":\"install\",\"name\":\"basic\"}";
-    public static volatile String TD_RENDER = "出图出文档\n· md 与 html 二选一，md 支持标题、列表、表格、代码、引用、图片\n· format 默认 png；pdf 是 A4 多页、文字可搜索；html 原样落盘\n· width 默认 794 约 A4，scale 1~4，crop 三态 none／auto／x,y,w,h\n· theme：default 素文档、poster 海报、invoice 单据\n· 抢前台：只有 png 走 RenderActivity，透明页压在最前面，长文几十秒；这期间 see 与 shot 截到的是渲染页\n· App 在后台时系统可能拦启动，png 会报渲染窗口没起来：把 Reticle 拉到前台，或改用 format=pdf（离屏）\n· 返回后前台可能不是原来那个 App，接着要动手先 status 或 see\n· html 里引本地图不显示（file:// 的子资源被 WebView 拦着），要带图就走 md 的 ![]()；format=png 只回路径，不回缩略图\n例子：{\"md\":\"# 标题\",\"format\":\"pdf\"}｜{\"md\":\"...\",\"theme\":\"poster\"}";
+    public static volatile String TD_FILM = "出片与预览的故障排查\n· 出片窗口被系统回收：把 Reticle 拉到前台，点功能页的「渲染窗口不在，点这里预热」胶囊；开着高级页「进入应用时自动预热」时，进一次 App 就会自己建\n· 第二帧起画面不动：页面用 canvas 2D 却没给 canvas=1\n· 抽帧是黑的或几张一模一样：工具会自己发现并提示；页面用 canvas 2D 就要给 canvas=1，或 renderAt(t) 里用了 rAF、Date.now()、未播种随机\n· 最后一帧是 (frames-1)/fps，不是 duration；按 t/duration 算进度，结尾会差一帧\n· 音轨比片长长会把成片拉长，PCM 按 duration 裁\n· 同名 out 会覆盖，返回里提一句「已覆盖」\n· 页面引不了本地图：file:// 子资源被 WebView 拦，只能 base64 或 https\n· 出片与预览期间 see、shot 截不到，虚拟屏不在物理屏上\n· 高度低于 121~128 编码器不认；估时超 90 秒立刻受理、在后台继续渲，不到 90 秒的最多同步等 50 秒，还没出完也回单号，用 id 查；这期间再投新单会被拒，先用 id 看或 stop=1 停；剩下的门是四小时估时\n· 熄屏能出片但慢约三倍\n· 失败现场在 <out>.log 与 <out>.diag；页面 console 报错与未捕获异常也落 <out>.log，行首 js:，最多 40 条\n· 停单不是瞬时：编码器还有缓冲，会多渲十几帧；停下来的片子只含已渲那一段\n· <out>.state 每 30 帧写一次，进程被杀留下的是裸 h264，播放器打不开，不能续渲\n· id 查单、recent 列最近单：状态一律读 <out>.state，不占写锁\n· 估时按像素与 fps 粗算，不是保证；门只挡四小时以上，4K 再叠 motion 能到小时级\n· 源码改一处就用 shell 改文件，别每次重发整页；src 只给文件名时读运行目录下的 src/";
+    public static volatile String TD_RENDER = "出图出文档的故障排查\n· png 走虚拟屏：起窗口那约 200 ms 里 see 与 shot 截不到渲染页\n· 第一次调用（或实例被回收后）会闪一下，之后复用热实例不闪\n· App 在后台：自起被拦就改走 shell；两条都不成才报窗口没起来——把 Reticle 拉到前台，或改用 format=pdf（离屏不出窗）\n· html 里引本地图不显示（file:// 子资源被 WebView 拦），要带图走 md 的 ![]() 或 base64\n· crop=auto 只对纯色背景稳；poster 在 scale 2 可能溢出\n· 同名 out 直接覆盖，不吭声";
 
     public static volatile String RP_SHEET_BADACT = "！action 只认 info read query export preview find，收到的是 %s";
     public static volatile String RP_SHEET_NOPATH = "！要 path，例如 path=/sdcard/Download/WeiXin/月度报表.xlsx，不知道路径就先 find name=*月*";
@@ -1859,9 +2015,9 @@ public class Words {
     public static volatile String TL_SEE = "看屏幕：截图、中文认字、控件树、全部文本行、可见窗口；用 action 指明看哪一个。";
     public static volatile String TL_SEE_ACTION = "shot 截图 ／ ocr 中文认字 ／ ui 控件树 ／ texts 全部文本行 ／ windows 可见窗口";
     public static volatile String TL_SEE_MAX = "最多回多少条，控件树与文本行都用它";
-    public static volatile String TL_FILE = "下文件，或读查表格（只认 xlsx／xlsm／csv）；别的文件走 shell 或 see";
-    public static volatile String TL_FILE_ACTION = "info 表格画像 ／ read 取表格区间 ／ query 表格上跑 SQL ／ export 表格转 xlsx 或 csv ／ preview 表格排成 PDF ／ find 按名找表格 ／ download 下任意文件";
-    public static volatile String TL_FILE_NAME = "download 时是文件名；find 时是名字片段，可带 * 通配";
+    public static volatile String TL_FILE = "下文件、读查表格（只认 xlsx／xlsm／csv）、把成品存进系统相册；别的文件走 shell 或 see";
+    public static volatile String TL_FILE_ACTION = "info 表格画像 ／ read 取表格区间 ／ query 表格上跑 SQL ／ export 表格转 xlsx 或 csv ／ preview 表格排成 PDF ／ find 按名找表格 ／ download 下任意文件 ／ save 把文件复制进系统相册";
+    public static volatile String TL_FILE_NAME = "download 时是文件名；find 时是名字片段，可带 * 通配；save 时换成这个名字存进相册，不给就沿用原名";
     public static volatile String TL_KEY = "back 返回 ／ home 主页 ／ recents 最近任务";
     public static volatile String TL_DURATION = "动作持续时长（毫秒）";
     public static volatile String TL_WAIT_TIMEOUT = "超时毫秒数";
@@ -1872,7 +2028,12 @@ public class Words {
     public static volatile String TL_BUILD_READY = "工具链就绪。";
     public static volatile String TL_BUILD_MISS = "缺工具链：";
     public static volatile String RP_SEE_ACT_BAD = "see.action one of shot/ocr/ui/texts/windows";
-    public static volatile String RP_FILE_ACT_BAD = "file.action one of info/read/query/export/preview/find/download";
+    public static volatile String RP_FILE_ACT_BAD = "file.action one of info/read/query/export/preview/find/download/save";
+    public static volatile String RP_FILE_SAVE_NOPATH = "要 path：给要存进相册的那个文件，例如 path=/sdcard/ReticleB/out/t1.mp4";
+    public static volatile String RP_FILE_SAVE_NOFILE = "找不到这个文件：%s";
+    public static volatile String RP_FILE_SAVE_KIND = "只认视频与图片：%s 既不是 mp4／mov 也不是 png／jpg。别的类型先用 shell 搬到相册目录";
+    public static volatile String RP_FILE_SAVE_OK = "已存进相册：%s（%d KB）；源文件没动，还在 %s";
+    public static volatile String RP_FILE_SAVE_FAIL = "存进相册失败：%s";
     public static volatile String RC_MARK_BAD = "！";
 
     // ═══════════ 构建机器（2026-12-03 工具面收口：build／chain／gradle 三合一的文案） ═══════════
@@ -2205,6 +2366,30 @@ public class Words {
     public static volatile String MA_NOTE_SW_D = "开＝每个工具的参数表里都有 note 且必填；关＝不出现，省一点常驻上下文。";
     public static volatile String MA_NOTE_LEAD = "note 是跟着每次工具调用的那一句说明。开着时每个工具都有它且必填，描述要求用你对话的语言写——通知栏里显示的就是这一句，比自动摘要准。\n关掉后参数表里没有 note，AI 不用写，通知退回按参数自动生成的摘要。\n改完立刻生效，AI 下一次取工具列表就看到，不用重启服务。会话进行中尽量别来回拨：工具面一变，客户端那边的上下文缓存会整段作废。";
     public static volatile String MA_NOTE_EG = "例：note＝「查一下相册里有几张图」。";
+    // ═══════════ 产物目录（12-09）═══════════
+    // 落点固定：film 与 render 各自一个子目录，out 只收文件名。
+    public static volatile String MA_PROD_T = "产物";
+    public static volatile String MA_PROD_SUB = "film 与 render 落在哪、占多少、怎么清";
+    public static volatile String MA_PROD_CAP = "film %d 个 · render %d 个";
+    public static volatile String MA_PROD_DIR = "落点：film %s，render %s";
+    public static volatile String MA_PROD_FILM = "film：%s";
+    public static volatile String MA_PROD_RENDER = "render：%s";
+    public static volatile String MA_PROD_LINE = "%d 个文件，共 %s（成品 %d 个 %s，中间件 %d 个 %s）";
+    public static volatile String MA_PROD_ORPHAN = "，另有 %d 个不属于任何单的文件 %s";
+    public static volatile String MA_PROD_LEAD = "清中间件只删 .log、.diag、.state 与出片单的抽帧 PNG，成品一个不动；preview 单的 PNG 算成品，也留着。";
+    public static volatile String MA_PROD_CLEAN = "清中间件";
+    public static volatile String MA_PROD_CLEAN_SUB = "抽帧也一起清，成品留着";
+    public static volatile String MA_PROD_CLEANED = "已清 %d 个中间件，共 %s";
+    // ═════════ 12-09 高级页：渲染预热（自动预热开关＋机制说明） ═════════
+    public static volatile String MA_PREHEAT_T = "渲染预热";
+    public static volatile String MA_PREHEAT_SUB = "film 与 render 的窗口要先建好，工具调用才不用等";
+    public static volatile String MA_PREHEAT_SW_T = "进入应用时自动预热";
+    public static volatile String MA_PREHEAT_SW_ON = "开：打开 Reticle、首页静置后，自动把 film 与 render 的窗口建好。";
+    public static volatile String MA_PREHEAT_SW_OFF = "关：不自动起窗口。窗口被回收时，功能页会出现预热胶囊，要手动点。";
+    public static volatile String MA_PREHEAT_MECH = "film 出片、render 出图，都要一个带窗口令牌的 Activity 来挂 WebView。窗口没建好时调用工具，Reticle 会回「窗口被回收」，得先预热：功能页的预热胶囊，或打开下面这个开关让它自己建。预热就是提前跑一小单，把窗口与 WebView 立起来待命，之后工具调用直接复用。";
+    public static volatile String MA_PREHEAT_RISK = "代价：预热会新起一个透明任务，首页会被 pause 一下。开屏刚落地的瞬间起窗口，有低概率撞上你上滑进后台，表现为页面抽搐、透明窗口从图标飞出来、最近任务卡片短暂变成「Reticle 渲染」。所以默认关闭，想自动就自己打开。";
+    public static volatile String MA_PREHEAT_TOAST_ON = "已开启自动预热，下次进入应用生效。";
+    public static volatile String MA_PREHEAT_TOAST_OFF = "已关闭自动预热。";
     // ═════════ 12-04 高级页：关于 Reticle（许可／作者／手册，正文在 Docs.java） ═════════
     public static volatile String ABT_T = "关于 Reticle";
     public static volatile String ABT_SUB = "许可 · 作者 · 手册";
@@ -2213,7 +2398,7 @@ public class Words {
     public static volatile String ABT_AUTHOR_T = "关于作者";
     public static volatile String ABT_AUTHOR_D = "谁做的，怎么联系";
     public static volatile String ABT_MANUAL_T = "使用手册";
-    public static volatile String ABT_MANUAL_D = "权限、连接、十九件工具与手势";
+    public static volatile String ABT_MANUAL_D = "权限、连接、全部工具与手势";
     public static volatile String MA_SEC_LOG = "日志";
     public static volatile String MA_LOG_BTN_ALL = "看全部（近 1000 条）";
     public static volatile String MA_LOG_DLG_T = "构建日志";
@@ -2308,7 +2493,6 @@ public class Words {
 
     // ═══════════ 工具显示（ToolTags · 2026-12-04 英文化）═══════════
     // 标签、动作名、簇名、摘要片段、shell 功能词；中文模式下就是上面这些表里原来的字。
-    public static volatile String TT_L_PING = "回铃";
     public static volatile String TT_L_SHELL = "执行命令";
     public static volatile String TT_L_SEE = "看屏幕";
     public static volatile String TT_L_ACT = "动手";
@@ -2327,6 +2511,8 @@ public class Words {
     public static volatile String TT_L_SCROLLTO = "滚着找";
     public static volatile String TT_L_CHAIN = "批量动作";
     public static volatile String TT_L_RENDER = "渲染出图";
+    public static volatile String TT_L_FILM = "逐帧出片";
+    public static volatile String TT_V_FILM = "逐帧出片";
 
     public static volatile String TT_V_SHOT = "截图";
     public static volatile String TT_V_OCR = "识别文本";
@@ -2362,6 +2548,10 @@ public class Words {
     public static volatile String TT_W_A11Y = "需要无障碍服务（眼睛和手都靠它）——先开启 Reticle 的无障碍";
     public static volatile String TT_W_ENV = "需要构建环境：点下面的『一键准备环境』下载 android.jar（25.8MB，官方源）";
     public static volatile String TT_W_SHX = "环境齐了，能出包；但『装包』这一步要 shell 身份（Shizuku）——没通就装不上";
+    // 12-09：构建类整簇灰掉的理由。缺这个权限，Home 会退到 App 私有目录，用户摸不到。
+    public static volatile String TT_W_FILES = "缺「所有文件访问」：构建环境只能落在 App 私有目录，文件管理器碰不到，装好也用不上。点下面去开通";
+    public static volatile String MA_TILE_FILES_SET = "去开通";
+    public static volatile String RP_GRADLE_NOFILES = "缺「所有文件访问」权限：构建环境只能放在 App 私有目录，文件管理器和别的 App 都碰不到，装好也用不上。到「配置」页开通「所有文件访问」后重调一次。";
 
     public static volatile String TT_S_REGION = "指定区域";
     public static volatile String TT_S_FULL = "整屏";
@@ -2379,6 +2569,9 @@ public class Words {
     public static volatile String TT_S_DOWNLOAD = "下载";
     public static volatile String TT_S_SCRIPT = "脚本";
     public static volatile String TT_S_QUOTE = "「%s」";
+    public static volatile String TT_S_FILM_ID = "查单 %s";
+    public static volatile String TT_S_FILM_STOP = "停单";
+    public static volatile String TT_S_FILM_RECENT = "最近 %s 单";
 
     public static volatile String TT_SH_READ = "读取文件";
     public static volatile String TT_SH_GREP = "查找内容";

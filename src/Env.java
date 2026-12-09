@@ -32,6 +32,13 @@ public class Env {
 
     static final String T = Chain.TMP;
 
+    /** 12-09：构建环境要落在公有目录。缺「所有文件访问」时 Home 会退到 App 私有目录，
+     *  用户用文件管理器碰不到，料仓与工程都成黑盒——这种状态直接拒，别让 AI 白忙一场。 */
+    static boolean filesOk(Context c) {
+        try { return android.os.Build.VERSION.SDK_INT < 30 || android.os.Environment.isExternalStorageManager(); }
+        catch (Throwable t) { return false; }
+    }
+
     /** 一次调用的总入口。 */
     public static String run(Context c, JSONObject a) {
         try {
@@ -40,6 +47,9 @@ public class Env {
 
             // 12-03：doc=1 只出手册，不碰环境、不看 Shizuku、不管忙不忙——装没装都得读得到
             if (a.optInt("doc", 0) == 1) return EnvDoc.brief(root.getAbsolutePath(), Chain.CACHE);
+
+            // 手册能读，活不让干：没这个权限，环境全落在私有目录里，装好也没人摸得到。
+            if (!filesOk(c)) return Words.RC_MARK_BAD + Words.RP_GRADLE_NOFILES;
 
             if (Chain.BUSY) return tail(downloading(c, root));
 

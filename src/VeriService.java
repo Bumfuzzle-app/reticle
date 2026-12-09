@@ -43,6 +43,9 @@ import java.util.concurrent.TimeUnit;
 
 public class VeriService extends AccessibilityService {
 
+    /** 无障碍服务的进程内实例，给「虚拟屏浮层」这类需要窗口 token 的活儿用。 */
+    public static volatile VeriService inst;
+
     private static final String ROOT_FALLBACK = Home.DIR;
 
     File root, inDir, outDir, logFile;
@@ -63,6 +66,7 @@ public class VeriService extends AccessibilityService {
 
     @Override
     public void onServiceConnected() {
+        inst = this;
         Boot.mark(this, "t4", "无障碍 onServiceConnected");   // 86.5
         connected = true;
         A11yLink.onUp("onServiceConnected");   // 53 号单：连接态判据（进程内真值）

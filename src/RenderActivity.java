@@ -59,6 +59,7 @@ public class RenderActivity extends Activity {
     static volatile boolean sCropAuto;
     static volatile CountDownLatch sLatch;
     static volatile boolean sStarted;
+    static volatile boolean sWarm;
     public static volatile String sDebug = "";
 
     /** 不给主题＝default（老调用输出不变）。 */
@@ -69,6 +70,35 @@ public class RenderActivity extends Activity {
     /** 不带裁切，老调用输出不变。 */
     public static String render(Context ctx, String md, String html, int width, int scale, String outAbs, String theme) {
         return render(ctx, md, html, width, scale, outAbs, theme, null, false);
+    }
+
+    /** 给工具调用用：只复用例活着的实例，没有就明说，绝不自己起窗口（与 film 同口径）。 */
+    public static String renderHot(Context ctx, String md, String html, int width, int scale, String outAbs, String theme, int[] cropBox, boolean cropAuto) {
+        if (sWarm) return Words.RP_RENDER_WARM;
+        RenderActivity r = inst;
+        if (r != null && r.isDestroyed()) { inst = null; r = null; }
+        if (r == null) return Words.RP_RENDER_NOHOT;
+        if (r.busy) return Words.RP_RENDER_BUSY;
+        return render(ctx, md, html, width, scale, outAbs, theme, cropBox, cropAuto);
+    }
+
+    /** 冷启动预热：App 打开后跑一小单，把实例喂活；之后工具调用全走复用，不再有窗口上浮。 */
+    public static void preheat(final Context ctx) {
+        if (inst != null || sWarm) return;
+        sWarm = true;
+        new Thread(new Runnable() {
+            public void run() {
+                String out = null;
+                try {
+                    out = new File(ctx.getCacheDir(), "warmup.png").getAbsolutePath();
+                    render(ctx, "# 预热\n\n开 App 时先喂一小单，把渲染实例立起来。", null, 320, 1, out, "default", null, false);
+                } catch (Throwable t) {
+                } finally {
+                    if (out != null) { try { new File(out).delete(); } catch (Throwable t) { } }
+                    sWarm = false;
+                }
+            }
+        }).start();
     }
 
     /**
@@ -88,17 +118,35 @@ public class RenderActivity extends Activity {
         sStarted = false;
         final CountDownLatch latch = new CountDownLatch(1);
         sLatch = latch;
-        try {
-            Intent i = new Intent(ctx, RenderActivity.class);
-            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
-            ctx.startActivity(i);
-        } catch (Throwable t) {
-            return "打不开渲染窗口：" + t;
+        RenderActivity reuse = inst;
+        if (reuse != null && reuse.isDestroyed()) { inst = null; reuse = null; }
+        if (reuse != null && reuse.busy) return Words.RP_RENDER_BUSY;
+        if (reuse != null) {
+            final RenderActivity R = reuse;
+            R.busy = true;
+            sDebug = "reuse hot instance";
+            R.runOnUiThread(new Runnable() { public void run() { R.build(); } });
+        } else {
+            try {
+                Intent i = new Intent(ctx, RenderActivity.class);
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
+                ctx.startActivity(i);
+            } catch (Throwable t) {
+                return "打不开渲染窗口：" + t;
+            }
         }
         try {
             if (!latch.await(2500, TimeUnit.MILLISECONDS)) {
-                if (!sStarted) return Words.RP_RENDER_NOSTART;
-                if (!latch.await(37500, TimeUnit.MILLISECONDS)) return "渲染超时（40 秒）";
+                if (!sStarted) {
+                    // App 在后台，系统拦了自起界面：改走 shell（Shizuku），它带启动豁免
+                    String comp = ctx.getPackageName() + "/" + ctx.getPackageName() + ".RenderActivity";
+                    String r = McpServer.execShell(ctx, "am start -n " + comp + " -f 0x18000000", 8000);
+                    if (r != null && (r.indexOf("Error") >= 0 || r.indexOf("Exception") >= 0))
+                        return Words.RP_RENDER_NOSTART;
+                    if (!latch.await(37500, TimeUnit.MILLISECONDS)) return "渲染超时（40 秒）";
+                } else if (!latch.await(37500, TimeUnit.MILLISECONDS)) {
+                    return "渲染超时（40 秒）";
+                }
             }
         } catch (InterruptedException e) {
             return "渲染被中断";
@@ -107,6 +155,9 @@ public class RenderActivity extends Activity {
     }
 
     WebView wv;
+    Stage stage;
+    static volatile RenderActivity inst;
+    volatile boolean busy;
     boolean done;
     Bitmap big;
     Canvas bigCanvas;
@@ -118,6 +169,10 @@ public class RenderActivity extends Activity {
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        inst = this;
+        busy = true;
+        // 空壳会被系统当"没有内容"回收，垫一层空容器让它活着（同 FilmActivity）
+        try { setContentView(new android.widget.FrameLayout(this)); } catch (Throwable t) { }
         try {
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
                 | WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
@@ -139,11 +194,14 @@ public class RenderActivity extends Activity {
             if (wv != null) { try { wv.destroy(); } catch (Throwable t) { } wv = null; }
             vw = sWidth * sScale;
             vh = Math.min(MAX_H, CANVAS_CSS_H * sScale);
-            wv = new WebView(this);
-            FrameLayout root = new FrameLayout(this);
-            root.setBackgroundColor(Color.WHITE);
-            root.addView(wv, new FrameLayout.LayoutParams(vw, vh));
-            setContentView(root);
+            if (stage == null) stage = new Stage(this, "render", new Stage.Log() {
+                public void log(String m) { android.util.Log.i(TAG, m); }
+            });
+            boolean okStage = false;
+            try { stage.open(); okStage = stage.alive(); }
+            catch (Throwable t) { android.util.Log.i(TAG, "stage fail " + t); }
+            // 虚拟屏给「永远可见」的窗口；起不来就退回物理屏（抢前台，但能出图）
+            wv = okStage ? new WebView(stage.pres.getContext()) : new WebView(this);
 
             WebSettings st = wv.getSettings();
             st.setJavaScriptEnabled(true);
@@ -160,7 +218,20 @@ public class RenderActivity extends Activity {
                 }
             });
 
-            String doc = (sHtml != null && sHtml.length() > 0) ? sHtml : template(sWidth, sTheme, sScale / getResources().getDisplayMetrics().density);
+            if (okStage) {
+                stage.attach(wv, vw, vh);
+                stage.sneakAway();
+            } else {
+                FrameLayout root = new FrameLayout(this);
+                root.setBackgroundColor(Color.WHITE);
+                root.addView(wv, new FrameLayout.LayoutParams(vw, vh));
+                setContentView(root);
+            }
+
+            float dens = 1f;
+            try { dens = wv.getContext().getResources().getDisplayMetrics().density; } catch (Throwable t) { }
+            if (dens <= 0) dens = 1f;
+            String doc = (sHtml != null && sHtml.length() > 0) ? sHtml : template(sWidth, sTheme, sScale / dens);
             wv.loadDataWithBaseURL("file:///android_asset/render/", doc, "text/html", "utf-8", null);
 
             new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
@@ -474,8 +545,15 @@ public class RenderActivity extends Activity {
             try { if (probe != null) probe.recycle(); } catch (Throwable t) { }
             big = null; bigCanvas = null;
             if (sLatch != null) sLatch.countDown();
-            try { finish(); } catch (Throwable t) { }
+            standby();
         }
+    }
+
+    /** 常驻待命：不 finish。下次调用直接复用这个实例，也就没有启动动画。 */
+    void standby() {
+        busy = false;
+        try { setVisible(false); } catch (Throwable t) { }
+        try { moveTaskToBack(true); } catch (Throwable t) { }
     }
 
     void fail(String why) {
@@ -486,13 +564,17 @@ public class RenderActivity extends Activity {
         try { if (probe != null) probe.recycle(); } catch (Throwable t) { }
         big = null; bigCanvas = null;
         if (sLatch != null) sLatch.countDown();
-        try { finish(); } catch (Throwable t) { }
+        standby();
     }
 
     @Override protected void onDestroy() {
+        if (inst == this) inst = null;
         try { if (wv != null) wv.destroy(); } catch (Throwable t) { }
+        wv = null;
         try { if (big != null) big.recycle(); } catch (Throwable t) { }
         try { if (probe != null) probe.recycle(); } catch (Throwable t) { }
+        try { if (stage != null) stage.close(); } catch (Throwable t) { }
+        stage = null;
         super.onDestroy();
     }
 

@@ -211,7 +211,7 @@ public class ManualActivity extends AppCompatActivity {
     /** 12-05：手册目录。三个胶囊，前两个进子页，第三个占位——点一下只说一句这不是 bug。 */
     void buildToc() {
         addTocItem(Words.MN_TOC_INTRO_T, Words.MN_TOC_INTRO_D, Docs.MANUAL_INTRO, true);
-        addTocItem(Words.MN_TOC_TOOLS_T, Words.MN_TOC_TOOLS_D, Docs.MANUAL_TOOLS, true);
+        addTocItem(String.format(java.util.Locale.ROOT, Words.MN_TOC_TOOLS_T, ToolTags.clusterToolCount()), Words.MN_TOC_TOOLS_D, Docs.MANUAL_TOOLS, true);
         addTocItem(Words.MN_TOC_FIX_T, Words.MN_TOC_FIX_D, null, false);
     }
 

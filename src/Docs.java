@@ -30,7 +30,7 @@ public class Docs {
         if (LIC.equals(k)) return "开源许可";
         if (AUTHOR.equals(k)) return "关于作者";
         if (MANUAL_INTRO.equals(k)) return Words.MN_TOC_INTRO_T;
-        if (MANUAL_TOOLS.equals(k)) return Words.MN_TOC_TOOLS_T;
+        if (MANUAL_TOOLS.equals(k)) return String.format(java.util.Locale.ROOT, Words.MN_TOC_TOOLS_T, ToolTags.clusterToolCount());
         return "使用手册";
     }
 
@@ -99,15 +99,16 @@ public class Docs {
     // ═════════ 使用手册 ═════════
 
     static final String INTRO_MD = String.join("\n",
-        "Reticle 在本机跑一个 MCP 服务端，把 Android 的观测与操作封成 19 个标准工具，交给支持 MCP 的 AI 客户端调用。应用自身不推理、不决策，决策在客户端那一侧的模型。",
+        "Reticle 在本机跑一个 MCP 服务端，把 Android 的观测与操作封成 " + ToolTags.clusterToolCount() + " 个标准工具，交给支持 MCP 的 AI 客户端调用。应用自身不推理、不决策，决策在客户端那一侧的模型。",
         "",
         "- 传输：Streamable HTTP，端点 `/mcp`，请求头 `Authorization: Bearer <令牌>`，缺失或对不上返回 401。",
-        "- 授权：无障碍（看与动手）、Shizuku（shell 身份，非 root）、所有文件访问（读写 /sdcard）。",
+        "- 授权：无障碍（看与动手）、Shizuku（shell 身份，非 root）、所有文件访问（读写 /sdcard）。少了「所有文件访问」时，构建类工具会整块灰掉——环境与工程会落进 App 私有目录，文件管理器碰不到，装好了也用不上。",
         "- 联网：仅「下载文件」与「检查更新」，后者可在配置页关闭。",
-        "- 运行目录：应用在 /sdcard 下独占一个目录，装完即定，不与其他应用混。令牌存应用私有目录，不落 /sdcard。");
+        "- 运行目录：应用在 /sdcard 下独占一个目录，装完即定，不与其他应用混。令牌存应用私有目录，不落 /sdcard。",
+        "- 产物目录：film 落在运行目录的 film 子目录，render 落在 render 子目录，out 只收文件名、不收路径。高级页的「产物」卡显示两处占用，可一键清中间件（.log、.diag、.state 与出片单的抽帧 PNG），成品不动。要留成品给用户，用 file 的 save 进相册。");
 
     static final String TOOLS_MD = String.join("\n",
-        "19 件，分七组。每条给三样：工具描述原文（即喂给模型的那段）、参数、实现依赖。描述末尾另有一句固定尾巴「细节 help tool=名称」，此处省略。",
+        ToolTags.clusterToolCount() + " 件，分七组。每条给三样：工具描述原文（即喂给模型的那段）、参数、实现依赖。描述末尾另有一句固定尾巴「细节 help tool=名称」，此处省略。",
         "",
         "### 1 看屏幕",
         "",
@@ -240,15 +241,10 @@ public class Docs {
         "",
         "### 3 消息与自检",
         "",
-        "**ping**",
-        "回铃测试：确认 Reticle 在线。",
-        "",
-        "参数：无。实现：纯进程内应答，不碰系统权限。",
-        "",
         "**status**",
-        "报状态：版本、无障碍与 Shizuku、看门狗、前台应用、端口。",
+        "确认 Reticle 在不在线，报版本、宿主包、无障碍与 Shizuku、看门狗、前台应用、端口。在线检查与心跳都用它。",
         "",
-        "参数：无。实现：读自身服务状态；前台包名取自无障碍的当前窗口，无无障碍时该项为空。",
+        "参数：无。实现：纯读自身服务状态，不碰系统权限；前台包名取自无障碍的当前窗口，无无障碍时该项为空。",
         "",
         "**help**",
         "通用注意事项：force-stop Reticle 会断掉全部工具，不自愈；两个写动作同时发，后到的直接被拒。不带参数＝疑难杂症，tool=<名>＝单个工具全文。",
@@ -290,16 +286,16 @@ public class Docs {
         "### 4 取件",
         "",
         "**file**",
-        "下文件，或读查表格（只认 xlsx／xlsm／csv）；别的文件走 shell 或 see。",
+        "下文件、读查表格（只认 xlsx／xlsm／csv）、把成品存进系统相册；别的文件走 shell 或 see。",
         "",
         "| 参数 | 说明 |",
         "|---|---|",
-        "| action | info 表格画像 ／ read 取表格区间 ／ query 表格上跑 SQL ／ export 表格转 xlsx 或 csv ／ preview 表格排成 PDF ／ find 按名找表格 ／ download 下任意文件；默认 info |",
+        "| action | info 表格画像 ／ read 取表格区间 ／ query 表格上跑 SQL ／ export 表格转 xlsx 或 csv ／ preview 表格排成 PDF ／ find 按名找表格 ／ download 下任意文件 ／ save 把文件复制进系统相册；默认 info |",
         "| path | 表格文件路径；只给文件名时按序去 Download/WeiXin、Download、Documents、运行目录、工作目录找 |",
         "| sheet | 工作表名，1 起的序号或名字片段 |",
         "| range | 区间写法，例如 A1:AF30 |",
         "| sql | 只收 SELECT，表名写 t1，取列 c1 到 cN，金额列写作 cN_c，单位分 |",
-        "| name | download 时是文件名；find 时是名字片段，可带 * 通配 |",
+        "| name | download 时是文件名；find 时是名字片段，可带 * 通配；save 时换成这个名字存进相册，不给就沿用原名 |",
         "| max_rows | 最多回多少行；默认 200 |",
         "| max_cols | 最多回多少列；默认 8 |",
         "| header_row | 表头在第几行，1 起；默认 1 |",
@@ -355,7 +351,7 @@ public class Docs {
         "### 7 出图与文档",
         "",
         "**render**",
-        "把 markdown 或 html 渲成 PNG 或 PDF，带中文主题；md 与 html 只能给一个。PNG 开透明页渲染，会抢前台、屏幕闪一下，期间别截图；PDF 与 html 离屏不出窗。",
+        "把 markdown 或 html 渲成 PNG 或 PDF，带中文主题；md 与 html 只能给一个。PNG 走虚拟屏后台出图，只在起窗口时闪一下；PDF 与 html 离屏不出窗。",
         "",
         "| 参数 | 说明 |",
         "|---|---|",
@@ -369,6 +365,40 @@ public class Docs {
         "| theme | 版式：default ／ poster ／ invoice；默认 default |",
         "| style | PDF 逐项排版覆盖，键名见 help |",
         "",
-        "实现：PNG 与 HTML 走离屏 WebView 渲染（`RenderActivity`）；PDF 走 `PdfDocument` 加内置 TrueType 字体，不依赖 WebView。");
+        "实现：PNG 在虚拟屏上的 WebView 里排版出图（`RenderActivity` ＋ `Stage`），出完退后台待命；HTML 原样落盘；PDF 走 `PdfDocument` 加内置 TrueType 字体，不依赖 WebView。",
+        "",
+        "**film**",
+        "把一页网页逐帧拍成 mp4，可带音轨、可抽帧回图；preview=1 只抽帧出 PNG，几秒就能看效果。后台与息屏都能出片。页面源码放在文件里，`src` 给路径——整页每次都塞进参数的话，改一处就得重发整页。",
+        "",
+        "| 参数 | 说明 |",
+        "|---|---|",
+        "| src | 出片时必填，页面源码文件的路径；给绝对路径，或只给文件名（读运行目录下的 `src/`）。先把整页写成一个 `.html` 再调，改一行用 shell 改文件，不必每次重发 |",
+        "| out | 输出文件名，不带扩展名，落在 film 子目录；只收文件名、不收路径；preview 时只决定 PNG 落在同一目录 |",
+        "| audio | 1 有音轨 0 无；默认 1；preview 时忽略 |",
+        "| stills | 抽帧时间点，秒，逗号分隔，最多 15 个；回图最多带 15 张 |",
+        "| preview | 1＝只抽帧出 PNG，不建编码器、不写 mp4；要配 stills |",
+        "| range | 只渲这一段，写法 开始,结束 两个秒数，例如 60,62；出的是独立小片，PTS 从 0 起，音轨也按这段裁 |",
+        "| canvas | 页面用 canvas 2D 画时给 1（软件层，否则逐帧不更新） |",
+        "| motion | 运动模糊：0 关，2 到 4 是每帧子帧数 |",
+        "| force | 1＝跳过估时门硬投；估时超过四小时默认拒绝 |",
+        "| id | 单号，就是 out 的基名；给了只查这一单，不出片 |",
+        "| recent | 列最近 N 单，N 最多 20 |",
+        "| stop | 1＝停掉正在出片的单；文件可播，只留已渲那一段（会多渲十几帧才真停） |",
+        "| keep | 配 stop：0 保留已渲部分（默认），1 连成品文件一起删 |",
+        "",
+        "**估时与后台**：入口按 `DEMO` 的宽高、fps、时长粗算一遍，预计超过 90 秒的单立刻回单号、渲染转到后台，之后用 `film(id=…)` 查；不到 90 秒的同步等，最多 50 秒，还没出完也回单号（渲染继续）。估时超过四小时直接拒，`force=1` 可硬投。估时只是粗算，唤醒锁按它 ×3 申请，最长四小时。",
+        "",
+        "**页面契约三样**：`window.DEMO = {width,height,fps,duration}`；资源加载完置 `window.__ready = true`；`renderAt(t)` 按秒定位，禁用 rAF、`Date.now()`、未播种随机。",
+        "上限：单边 ≤3840、宽高都要偶数、fps ≤60、时长 ≤120 秒。音轨可选，页面把 Int16 交错 PCM 放 `window.PCM`。",
+        "",
+        "实现：`FilmActivity` 把 WebView 挂上虚拟屏（`Stage`），逐帧 `renderAt(t)` → `draw` → `MediaCodec`（h264）→ `MediaMuxer`；音轨走 `window.PCM` → AAC，同一个 Muxer。`preview=1` 跳过编码器与 Muxer，只把 `renderAt(t)` 的画面存成 PNG，几秒就回。出完退后台待命，下次复用。",
+
+        "**通知**：渲染启动时通知栏就有一条，显示进度条、这一单会存到哪、预计还要多久，约一秒刷新一次；完成、失败、停单会换成终态，不再常驻。",
+        "",
+        "**查单与停单**：每单都会记一个单号（就是 `out` 的基名），并在 `<out>.state` 每 30 帧写一行断点状态。`id=<单号>` 查这一单，返回四类：正在出片（进度、已用、预计剩余）、已完成（路径、时长、大小、抽帧）、失败（原因、日志路径与日志末十行）、没有这单（列最近五单）。`recent=N` 列最近 N 单。`stop=1` 停掉正在出片的那单：走正常收尾，muxer 会写 moov，所以文件可播，但只含已渲那一段；`keep=1` 连成品一起删。",
+
+        "**失败时日志会自己贴上来**：出片失败、成品没落盘、预览没出图、查失败单这几种，返回里直接带 `<out>.log` 与 `.diag` 的末十行，不用再发一条 shell 去读。",
+        "",
+        "**断点状态不用于续渲**：进程被杀时留下的是裸 h264，播放器打不开；这一单只能重出。状态文件只负责说清停在第几秒。");
 
 }

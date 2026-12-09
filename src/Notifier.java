@@ -274,7 +274,6 @@ public class Notifier {
             }
             String act = args == null ? "" : Csv.lower(args.optString("action", "")).trim();
             if (name.equals("notify")) return R.drawable.ic_act_bell;
-            if (name.equals("ping")) return R.drawable.ic_act_loop;
             if (name.equals("see")) {
                 if (act.equals("ocr") || act.equals("texts")) return R.drawable.ic_act_text;
                 if (act.equals("ui") || act.equals("windows")) return R.drawable.ic_act_list;

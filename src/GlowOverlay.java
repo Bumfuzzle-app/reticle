@@ -202,7 +202,7 @@ public class GlowOverlay extends View {
 
         // 包络：抬得快、落得慢；新请求在尾巴上抬起来，不会先归零
         float target = GlowPulse.level();
-        float tau = target > level ? 0.075f : 0.17f;
+        float tau = target > level ? 0.30f : 0.50f;
         level += (target - level) * (1f - (float) Math.exp(-dt / tau));
         if (level < 0.002f) level = 0f;
         if (level <= 0.001f) return;

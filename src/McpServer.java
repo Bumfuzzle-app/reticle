@@ -50,6 +50,16 @@ public class McpServer {
     private static volatile ServerSocket ssRef = null;
     /** 14 服务加固 P1：单请求处理上限；超时＝断开该连接并记一行。 */
     private static final long REQ_TIMEOUT_MS = 60000L;
+
+    /** 12-08 第三轮：单条请求的等待上限按工具算。
+     *  film 出长片时内部最多等 597.5 秒，原先一刀切 60 秒会在半路回「请求处理超时」，
+     *  而渲染其实还在跑——调用方以为失败，重发还会撞上「上一单还在出片」。 */
+    private static long reqTimeoutFor(String tool) {
+        String t = tool == null ? "" : tool;
+        if (t.equals("film")) return 620000L;
+        if (t.equals("render")) return 180000L;
+        return REQ_TIMEOUT_MS;
+    }
     /** 38 号单：shell 调用超时（秒级）——超时＝叫停进程并明确回 timeout=1。 */
     private static final long SHELL_TIMEOUT_MS = 30000L;
     /** 14 服务加固 P2：看门狗开关（默认开）；false＝与本单之前行为一致。 */
@@ -412,6 +422,7 @@ public class McpServer {
         GlowPulse.begin(glowTool, glowArgs, glowBudget);
         long t0 = System.currentTimeMillis();   // 43 号单 B：审计计时（写 audit-YYYYMMDD.log）
         String resp;
+        long waitMs = reqTimeoutFor(glowTool);
         java.util.concurrent.Future<String> fu = null;
         try {
             final String reqF = req;
@@ -422,12 +433,17 @@ public class McpServer {
                     finally { try { Notifier.toolIdle(ctx); } catch (Throwable t) { } }
                 }
             });
-            resp = fu.get(REQ_TIMEOUT_MS, java.util.concurrent.TimeUnit.MILLISECONDS);
+            resp = fu.get(waitMs, java.util.concurrent.TimeUnit.MILLISECONDS);
         } catch (java.util.concurrent.TimeoutException te) {
             if (fu != null) fu.cancel(true);
-            mlog(ctx, "请求超过 " + (REQ_TIMEOUT_MS / 1000) + " 秒没人接（客户端可能已断开）：" + method + " " + path);
+            mlog(ctx, "请求超过 " + (waitMs / 1000) + " 秒没人接（客户端可能已断开）：" + method + " " + path);
             // 39 号单 · 断流人话：先回一句中文结果再关连接，别让助手看到 okhttp 的英文堆栈。
-            try { respond(out, 200, busyJson(req, Words.RP_BUSY_TIMEOUT)); } catch (Throwable t) { }
+            String to = String.format(java.util.Locale.ROOT, Words.RP_BUSY_TIMEOUT, waitMs / 1000);
+            // 12-09：film 超时最容易被当成「失败了」。把这一单的单号带上，调用方就不用猜、也不该重投。
+            String jid = FilmActivity.sJobId == null ? "" : FilmActivity.sJobId.trim();
+            if ("film".equals(glowTool) && jid.length() > 0)
+                to = to + String.format(java.util.Locale.ROOT, Words.RP_FILM_TIMEOUT_ID, jid, jid);
+            try { respond(out, 200, busyJson(req, to)); } catch (Throwable t) { }
             GlowPulse.end();
             audit(ctx, req, null, System.currentTimeMillis() - t0);
             try { s.close(); } catch (Throwable t) { }
@@ -532,7 +548,8 @@ public class McpServer {
         static {
             String[] r = {"ls", "cat", "grep", "ps", "dumpsys", "getprop", "wc", "head", "tail",
                     "df", "du", "find", "date", "id", "ping", "echo", "sed", "sha256sum", "md5sum",
-                    "stat", "file", "uname", "whoami", "uptime", "free", "pwd", "which"};
+                    "stat", "file", "uname", "whoami", "uptime", "free", "pwd", "which",
+                    "sleep"};   // 12-09：纯等待，不碰任何东西；出片时用它等一等不该被写锁拒
             for (int i = 0; i < r.length; i++) RO_FIRST.add(r[i]);
         }
 
@@ -551,11 +568,19 @@ public class McpServer {
             if (tool.equals("file")) {
                 String a = optStr(argsJson, "action");
                 if (a.length() == 0) a = "info";
-                if (a.equals("download") || a.equals("export") || a.equals("preview")) return W;
+                if (a.equals("download") || a.equals("export") || a.equals("preview") || a.equals("save")) return W;
                 return R;   // info／read／query／find 只读
             }
             if (tool.equals("install")) return W;
-            if (tool.equals("render")) return W;   // ★275 render 内部是静态字段加单例窗口，两路并发会串图，归写
+            if (tool.equals("render")) return W;
+            if (tool.equals("film")) {
+                // 查单与停单不碰渲染，归读：写锁正被出片那单占着，停单请求也得进得来
+                if (optStr(argsJson, "id").length() > 0) return R;
+                String fr = optStr(argsJson, "recent");
+                if (fr.length() > 0 && !"0".equals(fr)) return R;
+                String fs = optStr(argsJson, "stop");
+                return ("1".equals(fs) || "true".equals(fs)) ? R : W;
+            }   // ★275 render 内部是静态字段加单例窗口，两路并发会串图，归写
             if (tool.equals("chain")) {
                 String a = optStr(argsJson, "action");
                 if (a.length() == 0) a = "status";
@@ -677,6 +702,8 @@ public class McpServer {
                 return t + 15000L;
             }
             if (tool.equals("do_chain")) return 180000L;
+            if (tool.equals("film")) return 620000L;      // 与 reqTimeoutFor 同步：长片最坏 597.5 秒
+            if (tool.equals("render")) return 180000L;
             if (tool.equals("download")) return 300000L;
             if (tool.equals("build")) return 300000L;
             if (tool.equals("gradle")) return 300000L;
@@ -928,12 +955,6 @@ public class McpServer {
                     result.put("isError", false);
                     return ok(id, result);
                 }
-                if (name.equals("ping")) {
-                    JSONObject result = new JSONObject();
-                    result.put("content", content(Words.RP_HELLO));
-                    result.put("isError", false);
-                    return ok(id, result);
-                }
                 if (name.equals("buzz")) {
                     int dms = args.optInt("duration_ms", 300);
                     if (dms < 50) dms = 50;
@@ -963,6 +984,13 @@ public class McpServer {
                     rbz.put("content", content(brz));
                     rbz.put("isError", false);
                     return ok(id, rbz);
+                }
+                if (name.equals("save")) {
+                    ToolRes rs = MediaSave.save(ctx, args.optString("path", ""), args.optString("name", ""));
+                    JSONObject rj = new JSONObject();
+                    rj.put("content", content(rs.text));
+                    rj.put("isError", !rs.ok);
+                    return ok(id, rj);
                 }
                 if (name.equals("download")) {
                     JSONObject result = new JSONObject();
@@ -1006,14 +1034,28 @@ public class McpServer {
                     return ok(id, rj);
                 }
                 if (name.equals("render")) {
-                    String rr = Render.run(ctx, args);
+                    ToolRes rr = Render.run(ctx, args);
                     JSONObject rj = new JSONObject();
-                    JSONArray ct = content(rr);
-                    boolean badR = rr.startsWith(Words.RP_RENDER_NOSTART) || rr.startsWith("失败") || rr.startsWith("渲染失败") || rr.startsWith("缺内容") || rr.startsWith("主题只认") || rr.startsWith("风格") || rr.startsWith("format 只认") || rr.startsWith("format=pdf 只吃") || rr.startsWith("format=html 需要") || rr.startsWith("取字体失败") || rr.startsWith("生成 PDF 失败") || rr.startsWith("裁切");
+                    JSONArray ct = content(rr.text);
+                    // 12-08 第三轮：成败由 ToolRes 自带，不再靠文案前缀白名单；改文案不会漏判
                     // 失败时不附图：这次没出图，附上去的只能是上一次的，AI 会当成功
-                    if (!badR) try { if (Render.lastRel != null) addImage(ctx, ct, Render.lastRel); } catch (Throwable t) { }
+                    if (rr.ok) try { if (Render.lastRel != null) addImage(ctx, ct, Render.lastRel); } catch (Throwable t) { }
                     rj.put("content", ct);
-                    rj.put("isError", badR);
+                    rj.put("isError", !rr.ok);
+                    return ok(id, rj);
+                }
+                if (name.equals("film")) {
+                    ToolRes rf = Film.run(ctx, args);
+                    JSONObject rj = new JSONObject();
+                    JSONArray ct = content(rf.text);
+                    if (rf.ok) try {
+                        if (Film.lastRel != null) {
+                            String[] rr = Film.lastRel.split(",");
+                            for (int k = 0; k < rr.length && k < Film.IMG_CAP; k++) addImage(ctx, ct, rr[k]);
+                        }
+                    } catch (Throwable t) { }
+                    rj.put("content", ct);
+                    rj.put("isError", !rf.ok);
                     return ok(id, rj);
                 }
                 if (name.equals("shot")) {
@@ -1137,10 +1179,9 @@ public class McpServer {
                 propsO.put(ps[i].name, ps[i].json());
                 if (ps[i].req) req.put(ps[i].name);
             }
-            if (S_NOTE) {   // 12-04：note 是通用参数，开关在高级页；开＝每个工具都必填一条
-                P pn = new P("note", "string", Words.TL_NOTE).req();
+            if (S_NOTE) {   // 12-04：note 是通用参数，开关在高级页；12-09 起不必填
+                P pn = new P("note", "string", "");   // 12-09：描述与必填都撤掉，漏填不影响
                 propsO.put(pn.name, pn.json());
-                req.put(pn.name);
             }
             JSONObject s = new JSONObject();
             s.put("type", "object");
@@ -1161,6 +1202,7 @@ public class McpServer {
             return "";
         }
         if (a.equals("download")) return "download";
+        if (a.equals("save")) return "save";
         if (a.equals("info") || a.equals("read") || a.equals("query") || a.equals("export") || a.equals("preview") || a.equals("find")) return "sheet";
         return "";
     }
@@ -1207,9 +1249,9 @@ public class McpServer {
     private static void addImage(Context ctx, JSONArray content, String rel) {
         try {
             File d = Home.get(ctx);
-            if (d == null) return;
-            File f = new File(d, rel);
-            if (!f.exists()) return;
+            // 12-08 第三轮：绝对路径直接认，Home 外的产物（out 走 / 开头时）也能回图
+            File f = rel.startsWith("/") ? new File(rel) : (d == null ? null : new File(d, rel));
+            if (f == null || !f.exists()) return;
             Bitmap b = BitmapFactory.decodeFile(f.getAbsolutePath());
             if (b == null) return;
             int w = b.getWidth();
@@ -1371,7 +1413,7 @@ public class McpServer {
         return c.substring(sl, en);
     }
 
-    private static String execShell(Context ctx, String command, int timeoutMs) {
+    static String execShell(Context ctx, String command, int timeoutMs) {
 
         try {
             long toMs = timeoutMs > 0 ? Math.min((long) timeoutMs, 60000L) : SHELL_TIMEOUT_MS;
@@ -1421,7 +1463,7 @@ public class McpServer {
         if (r2.contains("\"serverInfo\"")) { pass++; sb.append("init=ok "); } else { sb.append("init=[").append(clipHead(r2)).append("] "); }
         total++; String r3 = httpReq(ctx, token, "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/list\",\"params\":{}}");
         // 只核对真工具名：shot／ui／ocr 是 see 的 action，build 已并进 gradle，拿它们比 tools/list 永远不过
-        String[] need = {"ping", "shell", "see", "act", "input", "install", "render", "buzz", "gradle"};
+        String[] need = {"status", "shell", "see", "act", "input", "install", "render", "buzz", "gradle"};
         boolean allTools = true;
         for (int i = 0; i < need.length; i++) {
             if (!r3.contains((char)34 + need[i] + (char)34)) { allTools = false; break; }
@@ -1433,8 +1475,8 @@ public class McpServer {
         // 42 单 C：把已注册的工具全名列出来（助手不必重启 RikkaHub 也能核对「注册了没、叫什么名」）；只作可核对信息，不计入 pass/total。
         sb.append("tlsize=").append(r3.length()).append(" ");
         sb.append("tools=").append(toolNames(r3b)).append(" ");
-        total++; String r4 = httpReq(ctx, token, "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"ping\",\"arguments\":{}}}");
-        if (r4.contains("hello")) { pass++; sb.append("callping=ok "); } else { sb.append("callping=[").append(clipHead(r4)).append("] "); }
+        total++; String r4 = httpReq(ctx, token, "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"help\",\"arguments\":{}}}");
+        if (r4.contains("\"isError\":false")) { pass++; sb.append("callhelp=ok "); } else { sb.append("callhelp=[").append(clipHead(r4)).append("] "); }
         // 40 单：自检只验「buzz 通路」、不真震（原写法＝每一轮健康巡检都震用户一下，39 单轮询自检时用户实测每 1~2 秒一震）
         total++; String r5 = httpReq(ctx, token, "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"tools/call\",\"params\":{\"name\":\"buzz\",\"arguments\":{\"duration_ms\":400,\"dry\":1}}}");
         if (r5.contains("未震动")) { pass++; sb.append("callbuzz=ok "); } else { sb.append("callbuzz=[").append(clipHead(r5)).append("] "); }
@@ -1598,7 +1640,7 @@ public class McpServer {
             own = Conc.ttlFor(t, ag == null ? "{}" : ag.toString());
         }
         if (own <= 0L) own = 45000L;
-        return Math.min(own, REQ_TIMEOUT_MS);
+        return Math.min(own, reqTimeoutFor(tool));
     }
 
     /** 参数压成一行：最多两个键，值截到 28 字，换行抹平。 */
@@ -2036,7 +2078,6 @@ public class McpServer {
         JSONArray tools = new JSONArray();
         try {
         S_NOTE = noteOn(S_CTX);   // 12-04：每次重建按开关刷新（改完立刻生效，不用重启服务）
-        tools.put(tool("ping", Words.TL_PING, objSchema()));
         tools.put(tool("shell", Words.TL_SHELL, objSchema(
             new P("command", "string", Words.TL_SHELL_CMD).req(),
             new P("timeout_ms", "number", Words.TL_SHELL_TIMEOUT).rng(1, 60000).def(30000))));
@@ -2081,7 +2122,7 @@ public class McpServer {
             new P("apk", "string", Words.TL_INSTALL_APK),
             new P("dir", "string", Words.TL_INSTALL_DIR))));
         tools.put(tool("file", Words.TL_FILE, objSchema(
-            new P("action", "string", Words.TL_FILE_ACTION).en("info", "read", "query", "export", "preview", "find", "download").def("info"),
+            new P("action", "string", Words.TL_FILE_ACTION).en("info", "read", "query", "export", "preview", "find", "download", "save").def("info"),
             new P("path", "string", Words.TL_SHEET_PATH),
             new P("sheet", "string", Words.TL_SHEET_SHEET),
             new P("range", "string", Words.TL_SHEET_RANGE),
@@ -2165,6 +2206,20 @@ public class McpServer {
             new P("out", "string", Words.TL_RENDER_OUT),
             new P("theme", "string", Words.TL_RENDER_THEME).en("default", "poster", "invoice").def("default"),
             new P("style", "object", Words.TL_RENDER_STYLE))));
+        tools.put(tool("film", Words.TL_FILM, objSchema(
+            new P("src", "string", Words.TL_FILM_SRC),
+            new P("out", "string", Words.TL_FILM_OUT),
+            new P("audio", "number", Words.TL_FILM_AUDIO).en("0", "1").def(1),
+            new P("stills", "string", Words.TL_FILM_STILLS),
+            new P("preview", "number", Words.TL_FILM_PREVIEW).en("0", "1").def(0),
+            new P("range", "string", Words.TL_FILM_RANGE),
+            new P("canvas", "number", Words.TL_FILM_CANVAS).en("0", "1").def(0),
+            new P("motion", "number", Words.TL_FILM_MOTION).rng(0, 4).def(0),
+            new P("force", "number", Words.TL_FILM_FORCE).en("0", "1").def(0),
+            new P("id", "string", Words.TL_FILM_ID),
+            new P("recent", "number", Words.TL_FILM_RECENT).rng(0, 20).def(0),
+            new P("stop", "number", Words.TL_FILM_STOP).en("0", "1").def(0),
+            new P("keep", "number", Words.TL_FILM_KEEP).en("0", "1").def(0))));
         } catch (Throwable t) { }
         return tools;
     }
@@ -2224,14 +2279,17 @@ public class McpServer {
         StringBuilder sb = new StringBuilder(Words.HP_INDEX_LEAD);
         sb.append(String.format(java.util.Locale.ROOT, Words.HP_INDEX_HEAD, TOOL_REG.size()));
         Iterator<java.util.Map.Entry<String, JSONObject>> it = TOOL_REG.entrySet().iterator();
+        int idxN = 0;
         while (it.hasNext()) {
             java.util.Map.Entry<String, JSONObject> e = it.next();
+            if (++idxN > 8) break;   // 12-09：名字写错时只列前 8 个，其余指到 guide
             // 索引取 TL 短描述（第一行即一句话用途）：TD 的首行是标题，放索引里不说明工具干什么
             String one = e.getValue().optString("description", "");
             int nl2 = one.indexOf((char) 10);
             if (nl2 > 0) one = one.substring(0, nl2);   // 去掉自动加的「细节 help:x」那一行
             sb.append(String.format(java.util.Locale.ROOT, Words.HP_ITEM_LINE, e.getKey(), brief(one)));
         }
+        if (TOOL_REG.size() > 8) sb.append(String.format(java.util.Locale.ROOT, Words.HP_INDEX_MORE, TOOL_REG.size() - 8));
         return sb.append(Words.HP_INDEX_POINT).append(Words.HP_INDEX_GUIDE).toString();
     }
 

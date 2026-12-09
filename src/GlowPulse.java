@@ -140,6 +140,7 @@ public class GlowPulse {
             String cn = a.getClass().getName();
             // 开屏与引导页不挂：它们的底光只是展示，不是这台机器在干活
             if (cn.endsWith("SplashActivity") || cn.endsWith("GuideActivity")) return;
+            if (cn.endsWith("FilmActivity") || cn.endsWith("RenderActivity")) return;   // 干活窗口是透明的，不该带光
             android.view.ViewGroup decor = (android.view.ViewGroup) a.getWindow().getDecorView();
             if (decor.findViewWithTag(TAG_OVERLAY) != null) return;
             GlowOverlay v = new GlowOverlay(a);
