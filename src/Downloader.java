@@ -25,37 +25,31 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
 /**
- * 41 号单（2026-10-10）· Reticle 内置下载工具（眼手包的"取件"能力）。
- * 为什么这么做：1) tools/list 里直接有 download ＝ 后代助手一看就会用（不靠口口相传）；
- *              2) 不依赖 Shizuku／命令行 ＝ 备用手的备用手（第三只手瞎了它还在）；
- *              3) 一次调用带齐：进度可见（通知栏）＋ sha256 校验 ＋ 可选解包。
- * 设计口径：小文件（≤8MB）当场同步下完（MCP 客户端那条线是 60 秒，自己只等 45 秒）；
- *          大文件立刻返回任务号、下载交给后台线程，进度写进通知栏（实况进度 style）；
- *          源站不给大小（有些 CDN 走 chunked）＝先同步试 20 秒/12MB，超了自动转后台续传。
- * 落盘白名单：Home.DIR/dl、/sdcard/Download（42 单起剔除 /data/local/tmp：那儿属主是 shell，App 写只会 EACCES）；Reticle 侧目录补 .nomedia（不脏相册）。
- * 不做：不开免 token 的下载口（写盘动作只走 MCP）；不自动装机；不碰 VPN／代理／网络栈。
+ * 下载工具（file 的 action=download）。
+ *
+ * 12-11 升级：两种模式 block／stream（auto 已取消）、1~16 片、停滞与过慢监控、
+ * <10MiB 不发通知、1.5 秒一刷、无 url 无 id 时列最近任务（认领用）。
+ * 旧口径：落盘只认 Reticle 的 dl 目录与 /sdcard/Download；不碰 VPN／网络栈。
+ * 单片路径沿用旧实现（UA 回退、416 重下、.part 续传、apk 头校验），分片另走一套。
  */
 public class Downloader {
 
-    /** ★71 A 线（2026-10-15）：结构化失败标记——本工具自己按下（McpServer 据此判 isError，**不扫正文**）。
-     *  只反映"同步返回这一趟"的结果；后台任务失败走 download_status 的任务状态。 */
+    /** 结构化失败标记：只反映这一趟同步返回的结果；后台任务失败走任务状态。 */
     public static volatile boolean LAST_FAIL = false;
-
-    /** ★71 A 线：按下失败标记并把文本原样返回。 */
     private static String bad(String msg) { LAST_FAIL = true; return msg; }
 
-    /** 下载进度通知编号（与本 App 其它通知分开：眼线＝9、前台服务＝2、汇报＝1）。 */
+    /** 下载进度通知编号基数（与本 App 其它通知分开）。 */
     public static final int DID = 8;
 
-    private static final long SYNC_MAX_BYTES = 8L * 1024 * 1024;          // 同步上限（派单口径）
-    private static final long SYNC_MAX_MS = 45000L;                       // 同步上限时间（留 15 秒给 60 秒线）
-    private static final long UNKNOWN_SYNC_BYTES = 12L * 1024 * 1024;     // 大小未知时的同步试跑上限
-    private static final long UNKNOWN_SYNC_MS = 20000L;
     private static final long HARD_MAX_BYTES = 2L * 1024 * 1024 * 1024L;  // 不显式 force 就先拒
     private static final long EXISTS_SHA_MAX = 64L * 1024 * 1024L;        // 已存在同名文件时算 sha 的上限
+    private static final long NOTIFY_MIN_BYTES = 10L * 1024 * 1024L;      // 小于 10MiB 不发通知
+    private static final long BLOCK_MAX_MS = 600000L;                     // block 的 Reticle 侧死等上限
+    private static final long PIECE_MIN_BYTES = 1L * 1024 * 1024L;        // 每片至少 1MiB，太小不切
     private static final int CONNECT_MS = 15000;
     private static final int READ_MS = 20000;
-    private static final int KEEP_TASKS = 60;                             // 任务表最多留几条
+    private static final int KEEP_TASKS = 60;
+    private static final int RETRY = 3;                                   // 每片最多重试 2 次（共 3 次）
     private static final String UA = "curl/8.16.0";
     private static final String UA_BROWSER = "Mozilla/5.0 (Linux; Android 14; V2505A) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Mobile Safari/537.36";
 
@@ -64,6 +58,18 @@ public class Downloader {
     private static final ExecutorService POOL = Executors.newCachedThreadPool();
     private static final Object SEQ = new Object();
     private static int seq = 0;
+
+    /** 一片。worker 自己写 done，monitor 只读。 */
+    static class Piece {
+        int idx;
+        long start;          // 含
+        long end;            // 含
+        volatile long done;
+        File file;
+        volatile boolean ok = false;
+        String err = "";
+        Piece(int i, long s, long e, File f) { idx = i; start = s; end = e; file = f; }
+    }
 
     static class Task {
         String id = "";
@@ -76,25 +82,47 @@ public class Downloader {
         String wantSha = "";
         String err = "";
         String sha = "";
+        String result = "";             // 分片完成时的结果文本
         long total = -1;
-        long done = 0;
+        volatile long done = 0;
         long startMs = 0;
         long endMs = 0;
-        long ntMs = 0;
-        long ntBytes = 0;
-        DlNotif.S nt = null;   // 12-03：这条任务的下载通知
-        String state = "queued";   // queued / running / done / error
+        DlNotif.S nt = null;
+        String state = "queued";        // queued / running / done / error
         boolean unzip = false;
         boolean force = false;
         boolean range = false;
+
+        // 12-11
+        String mode = "block";
+        int parts = 1;
+        int stallSec = 0;
+        int slowSec = 0;
+        int slowKbps = 64;
+        volatile long speed = 0;
+        volatile long etaSec = -1;
+        volatile long lastProgressAt = 0;
+        volatile long slowSince = 0;
+        volatile boolean settled = false;   // 终态（done/error），worker 全停
+        volatile boolean blockGo = false;   // block 可以返回了（终态或监控条件）
+        volatile boolean abort = false;
+        volatile boolean warned = false;
+        volatile boolean fallback = false;
+        volatile String stopWhy = "";       // stall / slow / cap
+        Piece[] ps = null;
+        final Object lock = new Object();
     }
 
-    /** download 工具正文。 */
+    // ══════════ 入口 ══════════
+
+    /** download 工具正文：有 url 就下，没 url 有 id 就查单，都没有就列最近任务。 */
     public static String download(final Context ctx, JSONObject args) {
         LAST_FAIL = false;
         try {
             String urlS = args.optString("url", "").trim();
+            if (urlS.length() == 0) return status(ctx, args);   // 12-11：无 url 无 id＝列最近任务
             if (!(urlS.startsWith("http://") || urlS.startsWith("https://"))) return bad(Words.RP_DL_BAD_URL);
+
             File dir = resolveDir(ctx, args.optString("dir", "").trim());
             if (dir == null) return bad(Words.RP_DL_BAD_DIR);
             try {
@@ -103,6 +131,15 @@ public class Downloader {
             if (!dir.isDirectory()) return bad(Words.RP_DL_BAD_DIR);
             ensureNomedia(dir);
             if (!writable(dir)) return bad(String.format(Locale.ROOT, Words.RP_DL_NOWRITE_FMT, pretty(dir.getAbsolutePath())));
+
+            int parts = args.optInt("parts", 1);
+            if (parts < 1 || parts > 16) return bad(String.format(Locale.ROOT, Words.RP_DL_BAD_PARTS_FMT, parts));
+            int slowKbps = args.optInt("slow_kbps", 64);
+            if (args.has("slow_kbps") && slowKbps <= 0) return bad(Words.RP_DL_BAD_SLOW);
+            int slowSec = Math.max(0, args.optInt("slow_sec", 0));
+            int stallSec = Math.max(0, args.optInt("stall_sec", 0));
+            String mode = args.optString("mode", "block").trim().toLowerCase(Locale.ROOT);
+            if (!mode.equals("stream")) mode = "block";
 
             String name = args.optString("name", "").trim();
             if (name.length() == 0) name = nameFromUrl(urlS);
@@ -114,7 +151,6 @@ public class Downloader {
             boolean force = args.optInt("force", 0) == 1;
 
             File target = new File(dir, name);
-            File part = new File(dir, name + ".part");
 
             Probe p = probe(urlS, headers);
             if (p.code >= 400) return bad(String.format(Locale.ROOT, Words.RP_DL_HTTP_FMT, p.code, urlS));
@@ -129,27 +165,51 @@ public class Downloader {
                 return String.format(Locale.ROOT, Words.RP_DL_TOO_BIG_FMT, human(p.size));
             }
 
-            boolean syncable = (p.size < 0) || (p.size <= SYNC_MAX_BYTES);
             Task t = newTask(urlS, dir, name, headers, wantSha, unzip, force, p.size, p.range);
-            // 12-03：不管同步还是后台、多小的文件，起手先亮一条自己的下载通知（每个任务一个编号）
-            t.nt = DlNotif.begin(ctx, DlNotif.fileId(), t.name, p.size, pretty(t.targetPath));
-            if (syncable) {
-                long capBytes = (p.size < 0) ? UNKNOWN_SYNC_BYTES : SYNC_MAX_BYTES;
-                long capMs = (p.size < 0) ? UNKNOWN_SYNC_MS : SYNC_MAX_MS;
-                String res = pump(ctx, t, capBytes, capMs, false);
-                if (res != null) return res;                       // 下完（或明确失败）
-                long have = t.done;                                 // 被限时/限字节打断 → 转后台续传
-                startBackground(ctx, t);
-                return String.format(Locale.ROOT, Words.RP_DL_TO_BG_FMT, human(have), t.id, t.id);
+            t.mode = mode;
+            t.parts = parts;
+            t.stallSec = stallSec;
+            t.slowSec = slowSec;
+            t.slowKbps = slowKbps;
+            t.lastProgressAt = System.currentTimeMillis();
+
+            // 分片前提：总大小已知 + 服务端真给 206；否则回退单片（不静默）
+            if (t.parts > 1) {
+                if (t.total <= 0 || !probeRange(t)) {
+                    t.fallback = true;
+                    t.parts = 1;
+                } else {
+                    long bySize = t.total / PIECE_MIN_BYTES;
+                    if (bySize < t.parts) t.parts = (int) Math.max(1L, bySize);
+                }
             }
-            startBackground(ctx, t);
-            return String.format(Locale.ROOT, Words.RP_DL_START_FMT, t.id, human(p.size), t.id);
+
+            // 通知门槛：<10MiB 不发；大小未知先发（可能很大）
+            boolean show = t.total < 0 || t.total >= NOTIFY_MIN_BYTES;
+            if (show) t.nt = DlNotif.begin(ctx, DlNotif.fileId(), t.name, t.total, pretty(t.targetPath));
+
+            if (mode.equals("stream")) {
+                startBackground(ctx, t);
+                return String.format(Locale.ROOT, Words.RP_DL_STREAM_FMT, t.id,
+                        t.total > 0 ? human(t.total) : Words.RP_DL_SIZE_UNKNOWN, t.parts, t.id);
+            }
+
+            // block
+            if (t.parts > 1) {
+                String r = runPieces(ctx, t, true);
+                if (r != null) return r;
+                return blockStopText(t);
+            }
+            String r = pump(ctx, t, 0, BLOCK_MAX_MS, false);
+            if (r != null) return r;                    // 下完或明确失败
+            startBackground(ctx, t);                    // 单片被打断：后台续传
+            return blockStopText(t);
         } catch (Throwable ex) {
             return bad(String.format(Locale.ROOT, Words.RP_DL_ERR_FMT, whyText(args.optString("dir", ""), ex)));
         }
     }
 
-    /** download_status 工具正文。 */
+    /** 查单：有 id 查这一条，没有就列最近任务（进行中在前）。 */
     public static String status(Context ctx, JSONObject args) {
         LAST_FAIL = false;
         try {
@@ -164,16 +224,31 @@ public class Downloader {
             if (ids.isEmpty()) return Words.RP_DLS_NONE;
             StringBuilder sb = new StringBuilder(Words.RP_DLS_TITLE);
             int n = 0;
-            for (int i = ids.size() - 1; i >= 0 && n < 20; i--) {
-                Task t = TASKS.get(ids.get(i));
-                if (t == null) continue;
-                sb.append(oneLine(t, false)).append("\n");
-                n++;
+            for (int pass = 0; pass < 2 && n < 20; pass++) {   // 0＝进行中，1＝已收尾
+                for (int i = ids.size() - 1; i >= 0 && n < 20; i--) {
+                    Task t = TASKS.get(ids.get(i));
+                    if (t == null) continue;
+                    boolean run = "running".equals(t.state) || "queued".equals(t.state);
+                    if ((pass == 0) != run) continue;
+                    sb.append(oneLine(t, false)).append("\n");
+                    n++;
+                }
             }
             return sb.toString();
         } catch (Throwable ex) {
             return String.format(Locale.ROOT, Words.RP_DL_ERR_FMT, String.valueOf(ex));
         }
+    }
+
+    /** block 被监控条件或上限打断时的回话。 */
+    private static String blockStopText(Task t) {
+        String why;
+        if ("stall".equals(t.stopWhy)) why = String.format(Locale.ROOT, Words.RP_DL_WHY_STALL_FMT, t.stallSec);
+        else if ("slow".equals(t.stopWhy)) why = String.format(Locale.ROOT, Words.RP_DL_WHY_SLOW_FMT, t.slowSec, t.slowKbps);
+        else why = String.format(Locale.ROOT, Words.RP_DL_WHY_CAP_FMT, BLOCK_MAX_MS / 1000L);
+        return String.format(Locale.ROOT, Words.RP_DL_BLOCK_STOP_FMT, why, t.id,
+                human(t.done), t.total > 0 ? human(t.total) : Words.RP_DL_SIZE_UNKNOWN, pct(t),
+                t.speed > 0 ? human(t.speed) + "/s" : "—", t.id);
     }
 
     // ══════════ 目录与名字 ══════════
@@ -209,7 +284,6 @@ public class Downloader {
         return false;
     }
 
-    /** 只在 Reticle 自己的地盘补 .nomedia（用户自己的 /sdcard/Download 不碰）。 */
     /** 前缀判定：两边都按真实路径比（/sdcard 是符号链接，字面比会漏）。 */
     private static boolean isUnder(String cp, String root) {
         try {
@@ -228,9 +302,8 @@ public class Downloader {
         return p;
     }
 
-    // ══════════ 42 单 A1（2026-10-10）：写不进去要说人话 ══════════
+    // ══════════ 写不进去要说人话 ══════════
 
-    /** 目标目录真能写吗：先信 canWrite()；它说不行再真写一把探针试（vivo 上 canWrite 有时与真实权限不符），探针立刻删。 */
     private static boolean writable(File dir) {
         if (dir.canWrite()) return true;
         File probe = null;
@@ -247,7 +320,6 @@ public class Downloader {
         }
     }
 
-    /** 42 单 A1：权限类异常 → 人话，别把 Java 原文甩给用户。 */
     private static String whyText(String dir, Throwable ex) {
         String s = String.valueOf(ex);
         boolean perm = (ex instanceof java.io.FileNotFoundException)
@@ -314,14 +386,13 @@ public class Downloader {
         HttpURLConnection c = null;
         try {
             c = open(urlS, headers, UA);
-            // 41 单实测：探测改成「GET 只看响应头、立刻断开」——HEAD 在清华镜像的 WAF 下会被拦，那样会把「能下」误判成「连不上」
             c.setRequestProperty("Accept-Encoding", "identity");
             int code = c.getResponseCode();
             if (code >= 200 && code < 300) {
                 long cl = c.getContentLength();
                 if (cl > 0) p.size = cl;
             } else {
-                code = 0;   // 探测被拒：不当结论——大小未知，交给真正的下载去判定
+                code = 0;
             }
             p.code = code;
             String ar = c.getHeaderField("Accept-Ranges");
@@ -334,6 +405,22 @@ public class Downloader {
             close(c);
         }
         return p;
+    }
+
+    /** 分片前真探一刀：Range 0-0 回 206 才算支持；回 200 就是忽略了 Range。 */
+    private static boolean probeRange(Task t) {
+        HttpURLConnection c = null;
+        try {
+            c = open(t.url, t.headers, UA);
+            c.setRequestProperty("Accept-Encoding", "identity");
+            c.setRequestProperty("Range", "bytes=0-0");
+            int code = c.getResponseCode();
+            return code == 206;
+        } catch (Throwable ex) {
+            return false;
+        } finally {
+            close(c);
+        }
     }
 
     private static HttpURLConnection open(String urlS, String headers, String ua) throws Exception {
@@ -393,9 +480,8 @@ public class Downloader {
         try { if (c != null) c.disconnect(); } catch (Throwable t) { }
     }
 
-    // ══════════ 下载主循环 ══════════
+    // ══════════ 单片下载（沿用旧实现） ══════════
 
-    /** 93：apk 头＝zip 本头 'PK'（0x50 0x4B）。下到错误页时在下载环节就说清，别拖到"解析失败"。 */
     private static boolean hasApkMagic(File f) {
         java.io.FileInputStream in = null;
         try {
@@ -409,18 +495,15 @@ public class Downloader {
     private static boolean isApkName(String n) { return n != null && n.toLowerCase(Locale.ROOT).endsWith(".apk"); }
 
     /**
-     * 下载循环（同步与后台同一份代码）：返回 null ＝ 被限时／限字节打断（可续传，转后台）；
+     * 下载循环（同步与后台同一份代码）：返回 null ＝ 被监控条件／上限／限字节打断（可续传，转后台）；
      * 返回非 null ＝ 结果文本（下好了 或 明确失败）。
      */
     private static String pump(Context ctx, Task t, long capBytes, long capMs, boolean bg) {
         long t0 = System.currentTimeMillis();
-        HttpURLConnection c = null;
-        InputStream in = null;
-        OutputStream fo = null;
-        MessageDigest md = null;
-        long have = 0;
         File part = new File(t.partPath);
         File target = new File(t.targetPath);
+        MessageDigest md;
+        long have;
         try {
             md = MessageDigest.getInstance("SHA-256");
             have = part.exists() ? part.length() : 0;
@@ -433,101 +516,500 @@ public class Downloader {
             if (have > 0 && t.total > 0 && have == t.total) {
                 return finish(ctx, t, md, part, target, have, bg, false);
             }
-            c = open(t.url, t.headers, UA);
-            c.setRequestProperty("Accept-Encoding", "identity");
-            if (have > 0) c.setRequestProperty("Range", "bytes=" + have + "-");
-            int code = c.getResponseCode();
-            if (code == 403 || code == 401 || code == 406) {
-                // 41 单实测：清华镜像的 WAF 把「浏览器 UA＋下载行为」当爬虫（403，页面写着"非常用软件的特征"）→ 换一种 UA 再试一次
-                close(c);
-                c = open(t.url, t.headers, UA_BROWSER);
-                c.setRequestProperty("Accept-Encoding", "identity");
-                if (have > 0) c.setRequestProperty("Range", "bytes=" + have + "-");
-                code = c.getResponseCode();
-            }
-            if ((code == 416 || code == 400) && have > 0) {
-                close(c);
-                c = null;
-                part.delete();
-                have = 0;
-                md = MessageDigest.getInstance("SHA-256");
+        } catch (Throwable ex) {
+            return fail(ctx, t, whyText(t.dir, ex), bg);
+        }
+
+        t.state = "running";
+        if (t.startMs == 0) t.startMs = System.currentTimeMillis();
+        t.done = have;
+        t.lastProgressAt = System.currentTimeMillis();
+        notifyProgress(ctx, t, true);
+
+        int attempt = 0;
+        long lastTick = 0;
+        long lastDone = have;
+        long winDone = have;
+        long winAt = System.currentTimeMillis();
+        while (attempt <= RETRY) {
+            HttpURLConnection c = null;
+            InputStream in = null;
+            OutputStream fo = null;
+            try {
                 c = open(t.url, t.headers, UA);
                 c.setRequestProperty("Accept-Encoding", "identity");
-                code = c.getResponseCode();
-            }
-            if (code >= 400) {
-                return fail(ctx, t, String.format(Locale.ROOT, Words.RP_DL_HTTP_FMT, code, t.url), bg);
-            }
-            long total = t.total;
-            if (code == 206) {
-                long tot = parseContentRange(c.getHeaderField("Content-Range"));
-                if (tot > 0) total = tot;
-                t.range = true;
-            } else {
-                if (have > 0) {                       // 服务端忽略了 Range → 老实从头下
+                if (have > 0) c.setRequestProperty("Range", "bytes=" + have + "-");
+                int code = c.getResponseCode();
+                if (code == 403 || code == 401 || code == 406) {
+                    close(c);
+                    c = open(t.url, t.headers, UA_BROWSER);
+                    c.setRequestProperty("Accept-Encoding", "identity");
+                    if (have > 0) c.setRequestProperty("Range", "bytes=" + have + "-");
+                    code = c.getResponseCode();
+                }
+                if ((code == 416 || code == 400) && have > 0) {
+                    close(c);
+                    c = null;
                     part.delete();
                     have = 0;
                     md = MessageDigest.getInstance("SHA-256");
+                    c = open(t.url, t.headers, UA);
+                    c.setRequestProperty("Accept-Encoding", "identity");
+                    code = c.getResponseCode();
                 }
-                long cl = c.getContentLength();
-                if (cl > 0) total = cl;
+                if (code >= 400) {
+                    close(c);
+                    return fail(ctx, t, String.format(Locale.ROOT, Words.RP_DL_HTTP_FMT, code, t.url), bg);
+                }
+                long total = t.total;
+                if (code == 206) {
+                    long tot = parseContentRange(c.getHeaderField("Content-Range"));
+                    if (tot > 0) total = tot;
+                    t.range = true;
+                } else {
+                    if (have > 0) {
+                        part.delete();
+                        have = 0;
+                        md = MessageDigest.getInstance("SHA-256");
+                    }
+                    long cl = c.getContentLength();
+                    if (cl > 0) total = cl;
+                }
+                t.total = total;
+                fo = new FileOutputStream(part, have > 0);
+                in = c.getInputStream();
+                byte[] buf = new byte[65536];
+                int r;
+                while ((r = in.read(buf)) > 0) {
+                    fo.write(buf, 0, r);
+                    md.update(buf, 0, r);
+                    have += r;
+                    t.done = have;
+                    long now = System.currentTimeMillis();
+                    t.lastProgressAt = now;
+                    if (t.total <= 0 && !t.force && have > HARD_MAX_BYTES) {
+                        closeQuietly(fo); closeQuietly(in); close(c);
+                        return fail(ctx, t, String.format(Locale.ROOT, Words.RP_DL_TOO_BIG_FMT, human(have)), bg);
+                    }
+                    if (capBytes > 0 && have > capBytes) {
+                        closeQuietly(fo); closeQuietly(in); close(c);
+                        t.done = have;
+                        return null;
+                    }
+                    if (capMs > 0 && (now - t0) > capMs) {
+                        closeQuietly(fo); closeQuietly(in); close(c);
+                        t.done = have;
+                        t.stopWhy = "cap";
+                        return null;
+                    }
+                    if ((now - lastTick) >= 1500) {
+                        long dt = Math.max(1L, now - lastTick);
+                        double v = (have - lastDone) * 1000.0 / dt;
+                        t.speed = (long) (t.speed <= 0 ? v : (t.speed * 0.55 + v * 0.45));
+                        if (t.total > 0 && t.speed > 0 && have < t.total) {
+                            t.etaSec = (long) Math.ceil((t.total - have) / (double) t.speed);
+                        }
+                        notifyProgress(ctx, t, false);
+
+                        boolean stallHit = t.stallSec > 0 && (now - t.lastProgressAt) >= t.stallSec * 1000L;
+                        if (stallHit) {
+                            if (t.stopWhy.length() == 0) t.stopWhy = "stall";
+                            warnOnce(ctx, t, "stall", t.stallSec);
+                        } else if (t.warned && "stall".equals(t.stopWhy)) {
+                            t.warned = false;
+                            t.stopWhy = "";
+                            DlNotif.unwarn(ctx, t.nt);
+                        }
+
+                        boolean slowHit = false;
+                        if (t.slowSec > 0) {
+                            long win = now - winAt;
+                            if (win >= 3000) {
+                                double avg = (have - winDone) * 1000.0 / win;
+                                if (avg < t.slowKbps * 1024.0) {
+                                    if (t.slowSince == 0) t.slowSince = now;
+                                    slowHit = (now - t.slowSince) >= t.slowSec * 1000L;
+                                } else {
+                                    t.slowSince = 0;
+                                    if (t.warned && "slow".equals(t.stopWhy)) {
+                                        t.warned = false;
+                                        t.stopWhy = "";
+                                        DlNotif.unwarn(ctx, t.nt);
+                                    }
+                                }
+                                if (win > 10000) { winDone = have; winAt = now; }
+                            }
+                        }
+                        if (slowHit) {
+                            if (t.stopWhy.length() == 0) t.stopWhy = "slow";
+                            warnOnce(ctx, t, "slow", t.slowSec);
+                        }
+
+                        if (t.stopWhy.length() > 0 && !bg) {
+                            closeQuietly(fo); closeQuietly(in); close(c);
+                            t.done = have;
+                            return null;
+                        }
+                        lastTick = now;
+                        lastDone = have;
+                    }
+                }
+                closeQuietly(fo);
+                fo = null;
+                closeQuietly(in);
+                in = null;
+                close(c);
+                c = null;
+                if (t.total > 0 && have < t.total) {
+                    attempt++;
+                    if (attempt > RETRY) return fail(ctx, t, Words.RP_DL_PIECE_GIVEUP, bg);
+                    sleep(500L * attempt);
+                    continue;                       // 提前断：Range 续传
+                }
+                return finish(ctx, t, md, part, target, have, bg, true);
+            } catch (Throwable ex) {
+                closeQuietly(fo);
+                closeQuietly(in);
+                close(c);
+                if (t.abort) return fail(ctx, t, whyText(t.dir, ex), bg);
+                attempt++;
+                if (attempt > RETRY) return fail(ctx, t, whyText(t.dir, ex), bg);
+                sleep(500L * attempt);
             }
-            t.total = total;
+        }
+        return fail(ctx, t, Words.RP_DL_PIECE_GIVEUP, bg);
+    }
+
+    /** 告警只发一次，恢复时由调用方清 warned。 */
+    private static void warnOnce(Context ctx, Task t, String kind, int sec) {
+        if (t.nt == null || t.warned) return;
+        t.warned = true;
+        DlNotif.warn(ctx, t.nt, t.id, kind, sec, t.name, t.done, t.total, t.speed);
+    }
+
+    // ══════════ 分片下载 ══════════
+
+    /** 起 workers 与 monitor；block=true 时等结果，false 时立刻返回 null。 */
+    private static String runPieces(final Context ctx, final Task t, boolean block) {
+        try {
+            int n = t.parts;
+            long total = t.total;
+            long base = total / n;
+            t.ps = new Piece[n];
+            File dir = new File(t.dir);
+            for (int i = 0; i < n; i++) {
+                long s = (long) i * base;
+                long e = (i == n - 1) ? total - 1 : ((long) (i + 1) * base - 1);
+                File pf = new File(dir, t.name + ".part." + i);
+                if (pf.exists()) pf.delete();          // 分片不做跨进程续传，重下这一片
+                t.ps[i] = new Piece(i, s, e, pf);
+            }
             t.state = "running";
-            long now0 = System.currentTimeMillis();
-            if (t.startMs == 0) t.startMs = now0;
-            t.done = have;
-            notifyProgress(ctx, t, true);
-            fo = new FileOutputStream(part, have > 0);
-            in = c.getInputStream();
-            byte[] buf = new byte[65536];
-            int r;
-            long lastTick = now0;
-            while ((r = in.read(buf)) > 0) {
-                fo.write(buf, 0, r);
-                md.update(buf, 0, r);
-                have += r;
-                t.done = have;
-                long now = System.currentTimeMillis();
-                if ((now - lastTick) >= 900) {
-                    lastTick = now;
-                    notifyProgress(ctx, t, false);
-                }
-                if (t.total <= 0 && !t.force && have > HARD_MAX_BYTES) {
-                    closeQuietly(fo);
-                    closeQuietly(in);
-                    close(c);
-                    return fail(ctx, t, String.format(Locale.ROOT, Words.RP_DL_TOO_BIG_FMT, human(have)), bg);
-                }
-                if (capBytes > 0 && have > capBytes) {
-                    closeQuietly(fo);
-                    closeQuietly(in);
-                    close(c);
-                    t.done = have;
-                    return null;
-                }
-                if (capMs > 0 && (now - t0) > capMs) {
-                    closeQuietly(fo);
-                    closeQuietly(in);
-                    close(c);
-                    t.done = have;
-                    return null;
+            if (t.startMs == 0) t.startMs = System.currentTimeMillis();
+            t.lastProgressAt = System.currentTimeMillis();
+
+            for (int i = 0; i < n; i++) {
+                final Piece p = t.ps[i];
+                POOL.submit(new Runnable() {
+                    public void run() { fetchPiece(ctx, t, p); }
+                });
+            }
+            POOL.submit(new Runnable() {
+                public void run() { monitorPieces(ctx, t); }
+            });
+
+            if (!block) return null;
+            synchronized (t.lock) {
+                long t0 = System.currentTimeMillis();
+                while (!t.blockGo) {
+                    long left = BLOCK_MAX_MS - (System.currentTimeMillis() - t0);
+                    if (left <= 0) {
+                        t.stopWhy = "cap";
+                        t.blockGo = true;
+                        break;
+                    }
+                    try { t.lock.wait(Math.min(left, 500L)); } catch (Throwable th) { }
                 }
             }
-            closeQuietly(fo);
-            fo = null;
-            closeQuietly(in);
-            in = null;
-            close(c);
-            c = null;
-            return finish(ctx, t, md, part, target, have, bg, true);
+            if (t.settled) {
+                if ("done".equals(t.state)) return t.result;
+                return failText(t);
+            }
+            return null;
         } catch (Throwable ex) {
-            closeQuietly(fo);
-            closeQuietly(in);
-            close(c);
-            return fail(ctx, t, whyText(t.dir, ex), bg);
+            t.state = "error";
+            t.err = whyText(t.dir, ex);
+            t.settled = true;
+            t.blockGo = true;
+            synchronized (t.lock) { t.lock.notifyAll(); }
+            notifyEnd(ctx, t, false);
+            return String.format(Locale.ROOT, Words.RP_DL_ERR_FMT, t.err);
         }
     }
+
+    private static String failText(Task t) {
+        return String.format(Locale.ROOT, Words.RP_DL_ERR_FMT, t.err);
+    }
+
+    /** 一片：Range 拉到底，断了按剩余续，最多重试 2 次。 */
+    private static void fetchPiece(Context ctx, Task t, Piece p) {
+        long need = p.end - p.start + 1;
+        for (int attempt = 0; attempt <= RETRY && !t.abort; attempt++) {
+            if (p.done >= need) { p.ok = true; return; }
+            HttpURLConnection c = null;
+            InputStream in = null;
+            FileOutputStream fo = null;
+            try {
+                long from = p.start + p.done;
+                c = open(t.url, t.headers, UA);
+                c.setRequestProperty("Accept-Encoding", "identity");
+                c.setRequestProperty("Range", "bytes=" + from + "-" + p.end);
+                int code = c.getResponseCode();
+                if (code == 403 || code == 401 || code == 406) {
+                    close(c);
+                    c = open(t.url, t.headers, UA_BROWSER);
+                    c.setRequestProperty("Accept-Encoding", "identity");
+                    c.setRequestProperty("Range", "bytes=" + from + "-" + p.end);
+                    code = c.getResponseCode();
+                }
+                if (code == 429 || code >= 500) {
+                    close(c);
+                    sleep(1000L * (attempt + 1));
+                    continue;
+                }
+                if (code != 206) {
+                    p.err = String.format(Locale.ROOT, Words.RP_DL_PIECE_HTTP_FMT, p.idx + 1, code);
+                    p.ok = false;
+                    t.abort = true;
+                    return;
+                }
+                fo = new FileOutputStream(p.file, p.done > 0);
+                in = c.getInputStream();
+                byte[] buf = new byte[65536];
+                int r;
+                while ((r = in.read(buf)) > 0 && !t.abort) {
+                    fo.write(buf, 0, r);
+                    p.done += r;
+                    synchronized (t) { t.done += r; }
+                    t.lastProgressAt = System.currentTimeMillis();
+                }
+                closeQuietly(fo);
+                fo = null;
+                closeQuietly(in);
+                in = null;
+                close(c);
+                c = null;
+                if (p.done >= need) { p.ok = true; return; }
+                // 连接提前断了：按剩余续
+                sleep(300L);
+            } catch (Throwable ex) {
+                closeQuietly(fo);
+                closeQuietly(in);
+                close(c);
+                if (t.abort) return;
+                p.err = whyText(t.dir, ex);
+                sleep(1000L * (attempt + 1));
+            }
+        }
+        if (!t.abort) { p.err = p.err.length() > 0 ? p.err : Words.RP_DL_PIECE_GIVEUP; p.ok = false; t.abort = true; }
+    }
+
+    /** 看进度、判停滞／过慢、推通知、收尾合并。 */
+    private static void monitorPieces(Context ctx, Task t) {
+        long lastNotif = 0;
+        long lastSpeedAt = System.currentTimeMillis();
+        long lastDone = t.done;
+        long startAt = System.currentTimeMillis();
+        long startDone = t.done;
+        try {
+            while (!t.settled) {
+                sleep(200L);
+                long now = System.currentTimeMillis();
+                long done = t.done;
+
+                // 速度（1 秒窗口，平滑）
+                if (now - lastSpeedAt >= 1000) {
+                    long dt = Math.max(1L, now - lastSpeedAt);
+                    long dd = done - lastDone;
+                    double v = dd * 1000.0 / dt;
+                    t.speed = (long) (t.speed <= 0 ? v : (t.speed * 0.55 + v * 0.45));
+                    if (t.total > 0 && t.speed > 0 && done < t.total) {
+                        t.etaSec = (long) Math.ceil((t.total - done) / (double) t.speed);
+                    }
+                    lastSpeedAt = now;
+                    lastDone = done;
+                }
+
+                // 全片完成 → 合并
+                boolean all = true;
+                boolean anyBad = false;
+                String err = "";
+                for (int i = 0; i < t.ps.length; i++) {
+                    Piece p = t.ps[i];
+                    if (!p.ok) all = false;
+                    if (!p.ok && p.done < (p.end - p.start + 1) && p.err.length() > 0 && t.abort) { anyBad = true; err = p.err; }
+                }
+                if (t.abort && anyBad) {
+                    t.state = "error";
+                    t.err = err;
+                    t.settled = true;
+                    t.blockGo = true;
+                    notifyEnd(ctx, t, false);
+                    synchronized (t.lock) { t.lock.notifyAll(); }
+                    return;
+                }
+                if (all) {
+                    finishPieces(ctx, t);
+                    return;
+                }
+
+                // 监控：停滞
+                if (t.stallSec > 0 && (now - t.lastProgressAt) >= t.stallSec * 1000L) {
+                    if (t.stopWhy.length() == 0) t.stopWhy = "stall";
+                    if (!t.blockGo) { t.blockGo = true; synchronized (t.lock) { t.lock.notifyAll(); } }
+                    if (!t.warned) { t.warned = true; DlNotif.warn(ctx, t.nt, t.id, "stall", t.stallSec, t.name, t.done, t.total, t.speed); }
+                } else if (t.stallSec > 0 && t.warned && "stall".equals(t.stopWhy)) {
+                    t.warned = false;
+                    DlNotif.unwarn(ctx, t.nt);
+                }
+
+                // 监控：过慢（窗口 10 秒）
+                if (t.slowSec > 0) {
+                    long win = now - startAt;
+                    if (win >= 3000) {
+                        double avg = (done - startDone) * 1000.0 / win;
+                        if (avg < t.slowKbps * 1024.0) {
+                            if (t.slowSince == 0) t.slowSince = now;
+                            if ((now - t.slowSince) >= t.slowSec * 1000L) {
+                                if (t.stopWhy.length() == 0) t.stopWhy = "slow";
+                                if (!t.blockGo) { t.blockGo = true; synchronized (t.lock) { t.lock.notifyAll(); } }
+                                if (!t.warned) { t.warned = true; DlNotif.warn(ctx, t.nt, t.id, "slow", t.slowSec, t.name, t.done, t.total, t.speed); }
+                            }
+                        } else {
+                            t.slowSince = 0;
+                            if (t.warned && "slow".equals(t.stopWhy)) { t.warned = false; DlNotif.unwarn(ctx, t.nt); }
+                        }
+                        if (win > 10000) { startDone = done; startAt = now; }
+                    }
+                }
+
+                // 上限
+                if ((now - t.startMs) >= BLOCK_MAX_MS) {
+                    if (t.stopWhy.length() == 0) t.stopWhy = "cap";
+                    if (!t.blockGo) { t.blockGo = true; synchronized (t.lock) { t.lock.notifyAll(); } }
+                }
+
+                if (now - lastNotif >= 1500) {
+                    lastNotif = now;
+                    notifyProgress(ctx, t, false);
+                }
+            }
+        } catch (Throwable ex) {
+            t.state = "error";
+            t.err = String.valueOf(ex);
+            t.settled = true;
+            t.blockGo = true;
+            notifyEnd(ctx, t, false);
+            synchronized (t.lock) { t.lock.notifyAll(); }
+        }
+    }
+
+    /** 合并、校验、落盘；失败就整单失败。 */
+    private static void finishPieces(Context ctx, Task t) {
+        File target = new File(t.targetPath);
+        File merge = new File(t.targetPath + ".merge");
+        MessageDigest md = null;
+        FileOutputStream out = null;
+        try {
+            md = MessageDigest.getInstance("SHA-256");
+            if (merge.exists()) merge.delete();
+            out = new FileOutputStream(merge);
+            byte[] buf = new byte[65536];
+            for (int i = 0; i < t.ps.length; i++) {
+                FileInputStream fi = new FileInputStream(t.ps[i].file);
+                try {
+                    int r;
+                    while ((r = fi.read(buf)) > 0) {
+                        out.write(buf, 0, r);
+                        md.update(buf, 0, r);
+                    }
+                } finally {
+                    closeQuietly(fi);
+                }
+            }
+            closeQuietly(out);
+            out = null;
+
+            long have = merge.length();
+            if (t.total > 0 && have != t.total) {
+                merge.delete();
+                t.state = "error";
+                t.err = String.format(Locale.ROOT, Words.RP_DL_LEN_FMT, human(have), human(t.total));
+                t.settled = true;
+                t.blockGo = true;
+                notifyEnd(ctx, t, false);
+                synchronized (t.lock) { t.lock.notifyAll(); }
+                return;
+            }
+            if (isApkName(t.name) && !hasApkMagic(merge)) {
+                String p = pretty(merge.getAbsolutePath());
+                merge.delete();
+                t.state = "error";
+                t.err = String.format(Locale.ROOT, Words.RP_DL_NOT_APK_FMT, p);
+                t.settled = true;
+                t.blockGo = true;
+                notifyEnd(ctx, t, false);
+                synchronized (t.lock) { t.lock.notifyAll(); }
+                return;
+            }
+            String sha = hexDigest(md);
+            if (target.exists()) target.delete();
+            if (!merge.renameTo(target)) {
+                copyFile(merge, target);
+                merge.delete();
+            }
+            for (int i = 0; i < t.ps.length; i++) { try { t.ps[i].file.delete(); } catch (Throwable th) { } }
+
+            t.sha = sha;
+            t.done = have;
+            t.endMs = System.currentTimeMillis();
+            long secs = Math.max(1L, (t.endMs - (t.startMs > 0 ? t.startMs : t.endMs)) / 1000L);
+            if (t.wantSha.length() > 0 && !sha.equalsIgnoreCase(t.wantSha)) {
+                t.state = "error";
+                t.err = String.format(Locale.ROOT, Words.RP_DL_SHA_BAD_FMT, sha, t.wantSha);
+                t.settled = true;
+                t.blockGo = true;
+                notifyEnd(ctx, t, false);
+                synchronized (t.lock) { t.lock.notifyAll(); }
+                t.result = String.format(Locale.ROOT, Words.RP_DL_SHA_BAD_LINE_FMT,
+                        pretty(target.getAbsolutePath()), human(have), secs, sha, t.wantSha);
+                return;
+            }
+            t.state = "done";
+            t.settled = true;
+            t.blockGo = true;
+            notifyEnd(ctx, t, true);
+
+            StringBuilder sb = new StringBuilder();
+            sb.append(String.format(Locale.ROOT, Words.RP_DL_OK_FMT, human(have), new File(t.dir).getName(),
+                    pretty(target.getAbsolutePath()), sha, secs));
+            if (t.parts > 1) sb.append("\n").append(String.format(Locale.ROOT, Words.RP_DL_PARTS_OK_FMT, t.parts));
+            sb.append("\n").append(t.wantSha.length() > 0 ? Words.RP_DL_SHA_OK : Words.RP_DL_SHA_UNCHECKED);
+            if (t.unzip) sb.append("\n").append(unzip(target, new File(t.dir, baseName(t.name))));
+            t.result = sb.toString();
+            synchronized (t.lock) { t.lock.notifyAll(); }
+        } catch (Throwable ex) {
+            closeQuietly(out);
+            t.state = "error";
+            t.err = whyText(t.dir, ex);
+            t.settled = true;
+            t.blockGo = true;
+            notifyEnd(ctx, t, false);
+            synchronized (t.lock) { t.lock.notifyAll(); }
+        }
+    }
+
+    // ══════════ 收尾（单片） ══════════
 
     private static String finish(Context ctx, Task t, MessageDigest md, File part, File target, long have, boolean bg, boolean checkLen) {
         if (!bg) LAST_FAIL = false;
@@ -572,6 +1054,7 @@ public class Downloader {
         t.state = "error";
         t.err = why;
         t.endMs = System.currentTimeMillis();
+        t.settled = true;
         notifyEnd(ctx, t, false);
         if (!bg) LAST_FAIL = true;
         return String.format(Locale.ROOT, Words.RP_DL_ERR_FMT, why);
@@ -582,7 +1065,11 @@ public class Downloader {
         POOL.submit(new Runnable() {
             public void run() {
                 try {
-                    pump(ctx, t, 0, 0, true);
+                    if (t.parts > 1) {
+                        if (t.ps == null) runPieces(ctx, t, false);
+                    } else {
+                        pump(ctx, t, 0, 0, true);
+                    }
                 } catch (Throwable ex) {
                     fail(ctx, t, String.valueOf(ex), true);
                 }
@@ -592,13 +1079,12 @@ public class Downloader {
 
     // ══════════ 通知栏（实况进度） ══════════
 
-    /** 12-03：进度与收尾都交给 DlNotif（独立通知、900 毫秒节流、速度与 ETA 在那边算）。 */
     private static void notifyProgress(Context ctx, Task t, boolean force) {
         DlNotif.tick(ctx, t.nt, t.done, t.total, null);
     }
 
     private static void notifyEnd(Context ctx, Task t, boolean ok) {
-        try { Notifier.touchIdle(ctx); } catch (Throwable t2) { }   // 下载收尾，岛别停在最后一帧
+        try { Notifier.touchIdle(ctx); } catch (Throwable t2) { }
         DlNotif.end(ctx, t.nt, ok, ok ? "" : t.err);
     }
 
@@ -620,7 +1106,7 @@ public class Downloader {
                 if (nm == null || nm.length() == 0) continue;
                 File out = new File(outDir, nm);
                 String cp = out.getCanonicalPath();
-                if (!cp.equals(root) && !cp.startsWith(root + File.separator)) continue;   // zip slip：越界条目丢掉
+                if (!cp.equals(root) && !cp.startsWith(root + File.separator)) continue;
                 if (e.isDirectory()) {
                     out.mkdirs();
                     continue;
@@ -682,7 +1168,19 @@ public class Downloader {
         else if ("error".equals(t.state)) sb.append(Words.RP_DLS_ERR);
         else sb.append(Words.RP_DLS_RUN);
         sb.append("｜").append(progressText(t));
+        if (t.parts > 1) sb.append("｜").append(String.format(Locale.ROOT, Words.RP_DLS_PARTS_FMT, t.parts));
         sb.append("\n   ").append(pretty(t.targetPath));
+        if ("running".equals(t.state)) {
+            if (t.speed > 0) sb.append("\n   ").append(String.format(Locale.ROOT, Words.RP_DLS_SPEED_FMT, human(t.speed)));
+            if (t.etaSec > 0) sb.append("，").append(String.format(Locale.ROOT, Words.RP_DLS_ETA_FMT, t.etaSec));
+            if (t.stopWhy.length() > 0) {
+                String w;
+                if ("stall".equals(t.stopWhy)) w = String.format(Locale.ROOT, Words.RP_DL_WHY_STALL_FMT, t.stallSec);
+                else if ("slow".equals(t.stopWhy)) w = String.format(Locale.ROOT, Words.RP_DL_WHY_SLOW_FMT, t.slowSec, t.slowKbps);
+                else w = String.format(Locale.ROOT, Words.RP_DL_WHY_CAP_FMT, BLOCK_MAX_MS / 1000L);
+                sb.append("\n   ").append(String.format(Locale.ROOT, Words.RP_DLS_WARN_FMT, w));
+            }
+        }
         if (full) {
             sb.append("\n   来源 ").append(t.url);
             if (t.wantSha.length() > 0) sb.append("\n   期望 sha256=").append(t.wantSha);
@@ -700,14 +1198,22 @@ public class Downloader {
         } else if ("error".equals(t.state)) {
             sb.append(cut(t.err, 60));
         } else if (t.total > 0) {
-            int pct = (int) Math.min(100L, t.done * 100L / t.total);
-            sb.append(pct).append("%（").append(human(t.done)).append("/").append(human(t.total)).append("）");
+            sb.append(pct(t)).append("%（").append(human(t.done)).append("/").append(human(t.total)).append("）");
         } else if (t.state.equals("running")) {
             sb.append(Words.RP_DLS_RUN).append("（已下 ").append(human(t.done)).append("）");
         } else {
             sb.append(Words.RP_DLS_QUEUED);
         }
         return sb.toString();
+    }
+
+    private static int pct(Task t) {
+        if (t.total <= 0) return 0;
+        return (int) Math.min(100L, t.done * 100L / t.total);
+    }
+
+    private static void sleep(long ms) {
+        try { Thread.sleep(ms); } catch (Throwable t) { }
     }
 
     private static void feedDigest(MessageDigest md, File f) throws Exception {

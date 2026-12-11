@@ -54,11 +54,31 @@ public class McpServer {
     /** 12-08 第三轮：单条请求的等待上限按工具算。
      *  film 出长片时内部最多等 597.5 秒，原先一刀切 60 秒会在半路回「请求处理超时」，
      *  而渲染其实还在跑——调用方以为失败，重发还会撞上「上一单还在出片」。 */
-    private static long reqTimeoutFor(String tool) {
+    private static long reqTimeoutFor(String tool, org.json.JSONObject args) {
         String t = tool == null ? "" : tool;
         if (t.equals("film")) return 620000L;
         if (t.equals("render")) return 180000L;
+        if (t.equals("shell")) {
+            String cmd = args == null ? "" : args.optString("command", "");
+            return hasSleep(cmd) ? 140000L : REQ_TIMEOUT_MS;   // 125 秒 + 15 秒收尾
+        }
+        if (t.equals("file")) {
+            String a = args == null ? "" : args.optString("action", "");
+            if (a.equals("download")) {
+                String mode = args.optString("mode", "block");
+                return "stream".equals(mode) ? 120000L : 615000L;   // block 最多等 600 秒
+            }
+            return REQ_TIMEOUT_MS;
+        }
         return REQ_TIMEOUT_MS;
+    }
+
+    /** 12-11：命令里有没有 sleep——shell 拉到 125 秒的唯一条件。 */
+    private static final java.util.regex.Pattern SLEEP_RE =
+            java.util.regex.Pattern.compile("(^|[;&|\"'\\s])sleep\\b");
+
+    private static boolean hasSleep(String cmd) {
+        try { return cmd != null && SLEEP_RE.matcher(cmd).find(); } catch (Throwable t) { return false; }
     }
     /** 38 号单：shell 调用超时（秒级）——超时＝叫停进程并明确回 timeout=1。 */
     private static final long SHELL_TIMEOUT_MS = 30000L;
@@ -408,12 +428,14 @@ public class McpServer {
         String glowTool = "";
         String glowArgs = "";
         long glowBudget = REQ_TIMEOUT_MS;
+        org.json.JSONObject glowAg = null;
         try {
             org.json.JSONObject jg = new org.json.JSONObject(req);
             org.json.JSONObject pg = jg.optJSONObject("params");
             if (pg != null) glowTool = pg.optString("name", "");
             if (glowTool.length() == 0) glowTool = jg.optString("method", "mcp");
             org.json.JSONObject ag = pg == null ? null : pg.optJSONObject("arguments");
+            glowAg = ag;
             if (ag != null) {
                 glowArgs = briefArgs(ag);
                 glowBudget = budgetFor(glowTool, ag);
@@ -422,7 +444,7 @@ public class McpServer {
         GlowPulse.begin(glowTool, glowArgs, glowBudget);
         long t0 = System.currentTimeMillis();   // 43 号单 B：审计计时（写 audit-YYYYMMDD.log）
         String resp;
-        long waitMs = reqTimeoutFor(glowTool);
+        long waitMs = reqTimeoutFor(glowTool, glowAg);
         java.util.concurrent.Future<String> fu = null;
         try {
             final String reqF = req;
@@ -568,7 +590,12 @@ public class McpServer {
             if (tool.equals("file")) {
                 String a = optStr(argsJson, "action");
                 if (a.length() == 0) a = "info";
-                if (a.equals("download") || a.equals("export") || a.equals("preview") || a.equals("save")) return W;
+                if (a.equals("download")) {
+                    String u = optStr(argsJson, "url");
+                    if (u != null && u.trim().length() > 0) return W;   // 真下载才占写锁
+                    return R;   // 查单与列最近任务
+                }
+                if (a.equals("export") || a.equals("preview") || a.equals("save")) return W;
                 return R;   // info／read／query／find 只读
             }
             if (tool.equals("install")) return W;
@@ -698,8 +725,17 @@ public class McpServer {
                     if (s != null && s.trim().length() > 0) t = Long.parseLong(s.trim());
                 } catch (Throwable th) { }
                 if (t <= 0) t = 30000L;
-                if (t > 60000L) t = 60000L;
+                long cap = hasSleep(optStr(argsJson, "command")) ? 125000L : 60000L;
+                if (t > cap) t = cap;
                 return t + 15000L;
+            }
+            if (tool.equals("file")) {
+                String a = optStr(argsJson, "action");
+                if ("download".equals(a)) {
+                    String mode = optStr(argsJson, "mode");
+                    return "stream".equals(mode) ? 300000L : 615000L;
+                }
+                return 45000L;
             }
             if (tool.equals("do_chain")) return 180000L;
             if (tool.equals("film")) return 620000L;      // 与 reqTimeoutFor 同步：长片最坏 597.5 秒
@@ -994,7 +1030,7 @@ public class McpServer {
                 }
                 if (name.equals("download")) {
                     JSONObject result = new JSONObject();
-                    String dlt = args.optString("url", "").trim().length() > 0 ? Downloader.download(ctx, args) : (args.has("id") ? Downloader.status(ctx, args) : Downloader.download(ctx, args));
+                    String dlt = Downloader.download(ctx, args);   // 有 url 下，没 url 有 id 查单，都没有列最近任务
                     if (Downloader.LAST_FAIL) failMark("download failed");
                     result.put("content", content(dlt));
                     result.put("isError", false);
@@ -1416,7 +1452,8 @@ public class McpServer {
     static String execShell(Context ctx, String command, int timeoutMs) {
 
         try {
-            long toMs = timeoutMs > 0 ? Math.min((long) timeoutMs, 60000L) : SHELL_TIMEOUT_MS;
+            long cap = hasSleep(command) ? 125000L : 60000L;
+            long toMs = timeoutMs > 0 ? Math.min((long) timeoutMs, cap) : SHELL_TIMEOUT_MS;
             if (isInstallCmd(command)) {
                 String _allow = "";
                 try { _allow = BuildRunner.conf(ctx, "ALLOW_SHELL_INSTALL"); } catch (Throwable t) { }
@@ -1629,7 +1666,12 @@ public class McpServer {
     private static long budgetFor(String tool, JSONObject ag) {
         long own = 0L;
         String t = tool == null ? "" : tool;
-        if (t.equals("shell")) own = SHELL_TIMEOUT_MS;
+        if (t.equals("shell")) own = hasSleep(ag == null ? "" : ag.optString("command", "")) ? 125000L : SHELL_TIMEOUT_MS;
+        else if (t.equals("file")) {
+            String a = ag == null ? "" : ag.optString("action", "");
+            if (a.equals("download")) own = "stream".equals(ag.optString("mode", "block")) ? 300000L : 615000L;
+            else own = 45000L;
+        }
         else if (t.equals("wait_text")) own = 5000L;
         else if (t.equals("tap_text")) own = 1500L;
         else if (t.equals("scroll_to_text")) own = 12000L;
@@ -1640,7 +1682,7 @@ public class McpServer {
             own = Conc.ttlFor(t, ag == null ? "{}" : ag.toString());
         }
         if (own <= 0L) own = 45000L;
-        return Math.min(own, reqTimeoutFor(tool));
+        return Math.min(own, reqTimeoutFor(tool, ag));
     }
 
     /** 参数压成一行：最多两个键，值截到 28 字，换行抹平。 */
@@ -2080,7 +2122,7 @@ public class McpServer {
         S_NOTE = noteOn(S_CTX);   // 12-04：每次重建按开关刷新（改完立刻生效，不用重启服务）
         tools.put(tool("shell", Words.TL_SHELL, objSchema(
             new P("command", "string", Words.TL_SHELL_CMD).req(),
-            new P("timeout_ms", "number", Words.TL_SHELL_TIMEOUT).rng(1, 60000).def(30000))));
+            new P("timeout_ms", "number", Words.TL_SHELL_TIMEOUT).rng(1, 125000).def(30000))));
         tools.put(tool("see", Words.TL_SEE, objSchema(
             new P("action", "string", Words.TL_SEE_ACTION).en("shot", "ocr", "ui", "texts", "windows").def("shot"),
             new P("region", "string", Words.TL_OCR_REGION),
@@ -2141,7 +2183,12 @@ public class McpServer {
             new P("headers", "string", Words.TL_DOWNLOAD_HEADERS),
             new P("unzip", "number", Words.TL_DOWNLOAD_UNZIP).en("0", "1"),
             new P("force", "number", Words.TL_DOWNLOAD_FORCE).en("0", "1"),
-            new P("id", "string", Words.TL_DOWNLOAD_ID))));
+            new P("id", "string", Words.TL_DOWNLOAD_ID),
+            new P("mode", "string", Words.TL_DOWNLOAD_MODE).en("block", "stream").def("block"),
+            new P("parts", "number", Words.TL_DOWNLOAD_PARTS).rng(1, 16).def(1),
+            new P("stall_sec", "number", Words.TL_DOWNLOAD_STALL).rng(0, 3600).def(0),
+            new P("slow_sec", "number", Words.TL_DOWNLOAD_SLOW).rng(0, 3600).def(0),
+            new P("slow_kbps", "number", Words.TL_DOWNLOAD_SLOW_KBPS).rng(1, 1048576).def(64))));
         tools.put(tool("buzz", Words.TL_BUZZ, objSchema(
             new P("duration_ms", "number", Words.TL_BUZZ_MS).rng(0, 10000).def(300),
             new P("dry", "number", Words.TL_BUZZ_DRY).en("0", "1"))));

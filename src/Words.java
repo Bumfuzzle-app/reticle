@@ -537,6 +537,9 @@ public class Words {
     public static volatile String NT_DL_SIZE_FMT = "%s / %s";
     public static volatile String NT_DL_SPEED_FMT = "%s/s";
     public static volatile String NT_DL_ETA_FMT = "剩 %s";
+    public static volatile String NT_DL_WARN_STALL_FMT = "下载停滞 %d 秒 · %s";
+    public static volatile String NT_DL_WARN_SLOW_FMT = "下载过慢 %d 秒 · %s";
+    public static volatile String NT_DL_WARN_TAIL = "AI 在等你确认；任务号 ";
     public static volatile String NT_ENV_T = "构建环境 · 正在下载";
     public static volatile String NT_ENV_DONE_T = "构建环境装完了";
     public static volatile String NT_ENV_FAIL_T = "构建环境没装完";
@@ -583,7 +586,7 @@ public class Words {
     // ═══════════ 给助手的工具说明（高级页「诊断 → MCP 工具」里也逐条显示） ═══════════
     public static volatile String TL_SHELL = "以 shell 身份跑一条命令，回输出与退出码。pm install 这类装包命令会被拦，要装东西用 install 工具。Android 用的是 toybox 不是 GNU：多模式 grep 要加 -E。";
     public static volatile String TL_SHELL_CMD = "要跑的命令，例如 id、ls /sdcard";
-    public static volatile String TL_SHELL_TIMEOUT = "超时毫秒数，上限 60000；长活儿用 nohup 放后台跑";
+    public static volatile String TL_SHELL_TIMEOUT = "超时毫秒数，默认 30000；命令里有 sleep 时上限 125000，其余上限 60000；长活儿用 nohup 放后台跑";
     /** render 工具（45 号单 · 出图/出文档）：一句话说清「给内容，得成品」。 */
     public static volatile String TL_RENDER = "把 markdown 或 html 渲成 PNG 或 PDF，带中文主题；md 与 html 只能给一个。PNG 走虚拟屏后台出图，只在起窗口时闪一下；PDF 与 html 离屏不出窗。";
     public static volatile String TL_RENDER_STYLE = "PDF 逐项排版覆盖，键名见 help";
@@ -1024,6 +1027,11 @@ public class Words {
     public static volatile String TL_DOWNLOAD_HEADERS = "下载时带的请求头，可写 {\"Referer\":\"https://…\"}，也可每行一条「名称: 值」";
     public static volatile String TL_DOWNLOAD_UNZIP = "1＝下载后解压";
     public static volatile String TL_DOWNLOAD_FORCE = "1＝覆盖，或允许超过 2GB";
+    public static volatile String TL_DOWNLOAD_MODE = "block 等下载完成再回（默认）／stream 立刻回 id，之后用 id 查；大文件用 stream";
+    public static volatile String TL_DOWNLOAD_PARTS = "分片数 1~16，默认 1；源站不支持 Range 或大小未知时会退回单片";
+    public static volatile String TL_DOWNLOAD_STALL = "连续多少秒速度为 0 算停滞；0＝不判。block 到点就回，stream 到点发通知";
+    public static volatile String TL_DOWNLOAD_SLOW = "连续多少秒均速低于 slow_kbps 算过慢；0＝不判";
+    public static volatile String TL_DOWNLOAD_SLOW_KBPS = "慢速阈值 KB/s，默认 64";
 
     // 下载进度那条通知（实况进度样式）
     public static volatile String DL_NT_TITLE = "正在下载 ";
@@ -1053,6 +1061,20 @@ public class Words {
     public static volatile String RP_DL_LEN_FMT = "长度不符（实收 %s，源站声明 %s）";
     public static volatile String RP_DL_NOT_APK_FMT = "这不是 apk：文件头不是 zip 包（可能下到了错误页）。文件留在 %s，可删掉重下";
     public static volatile String RP_DL_SIZE_UNKNOWN = "大小未知";
+    public static volatile String RP_DL_BAD_PARTS_FMT = "下载失败：parts 只能是 1~16（给的是 %d）";
+    public static volatile String RP_DL_BAD_SLOW = "下载失败：slow_kbps 要大于 0";
+    public static volatile String RP_DL_STREAM_FMT = "已后台下载：任务 %s（%s，%d 片）\n进度看通知栏；忘了任务号就空手调一次 action=download 列最近任务\n查进度：id=%s";
+    public static volatile String RP_DL_BLOCK_STOP_FMT = "下载还没完（%s）：任务 %s\n已下 %s／%s（%d%%），当前 %s\n它没停，还在后台继续；查进度用 id=%s";
+    public static volatile String RP_DL_WHY_STALL_FMT = "连续 %d 秒没有进展";
+    public static volatile String RP_DL_WHY_SLOW_FMT = "连续 %d 秒速度低于 %d KB/s";
+    public static volatile String RP_DL_WHY_CAP_FMT = "到了 %d 秒等待上限";
+    public static volatile String RP_DL_PIECE_HTTP_FMT = "第 %d 片回了 HTTP %d，源站可能限流；重试后仍不成，已下的片留着";
+    public static volatile String RP_DL_PIECE_GIVEUP = "这片重试 2 次还没成";
+    public static volatile String RP_DL_PARTS_OK_FMT = "分片：%d 片并发下完";
+    public static volatile String RP_DLS_PARTS_FMT = "%d 片";
+    public static volatile String RP_DLS_SPEED_FMT = "速度 %s/s";
+    public static volatile String RP_DLS_ETA_FMT = "预计还要 %d 秒";
+    public static volatile String RP_DLS_WARN_FMT = "已触发：%s";
     public static volatile String RP_DL_UNZIP_FMT = "已解包 %d 个文件 → %s";
     public static volatile String RP_DL_UNZIP_ERR_FMT = "文件下好了，但解包失败：%s";
     public static volatile String RP_DLS_TITLE = "下载任务（最近的在前）：\n";
@@ -1483,7 +1505,7 @@ public class Words {
     public static volatile String TD_STATUS = "一句话报状态，也用来确认在线：纯本地读取，不碰系统权限。第一行是版本与「宿主：<包名>」——三个包同一份源码，先看它确认连的是哪个包（岛包功能更多，行为会不一样）。其余报三件套（无障碍在册＋连接态／所有文件访问／自检结论）、看门狗累计救回次数与最近时间、前台包名、MCP 端口、日志尾几行。只想看自检可以直接 GET /selfcheck，免鉴权、不用带令牌。";
     public static volatile String TD_HELP = "help 是索引，不是教程（只回助手，界面上不显示）\n· 不带参数＝疑难杂症：症状 → 怎么办，工具出错先看这里\n· tool=<名字>＝那一个工具的全文：说明、参数、例子\n· tool=guide＝目录地图与几条底色约定\n· 工具名与一句话用途看 tools/list；工具失败时回话末尾会带 help tool=<名>";
     public static volatile String TD_ACTTEST = "动作类自测靶：开 Reticle 自己的小窗口，依次试 tap／长按／输入／滑动／返回并回报每步结果（会短暂占用前台，只在需要自测动作时用）。";
-    public static volatile String TD_DOWNLOAD = "下载一个文件到手机（不用开浏览器，也不依赖 Shizuku）。小文件（默认 8MB 以内）当场下完并回报路径＋sha256；大文件立刻返回任务号，下载转后台继续，进度显示在通知栏，用 download 查。只能存到 Reticle 的 dl 目录或 /sdcard/Download（别的目录写不进去，会当面回人话）。要落别处（如 /data/local/tmp）就先下到 Download，再用 shell 的 mv 搬。★在 App 界面里直接调它必须放子线程，MCP 侧天然在子线程，不用管。";
+    public static volatile String TD_DOWNLOAD = "下载一个文件到手机（不用开浏览器，也不依赖 Shizuku）。\n· mode=block 等完成（默认），mode=stream 立刻回 id；大文件用 stream，别让客户端等到超时\n· 忘了 id：空手调一次 action=download（不带 url 也不带 id）＝ 列最近任务，进行中的在前\n· parts=1~16 分片，源站不支持 Range 或大小未知会退回单片\n· stall_sec／slow_sec 是监控：block 到点返回、stream 到点发通知；触发后下载不停\n· 只能存到 Reticle 的 dl 目录或 /sdcard/Download（别的目录写不进去，会当面回人话）\n· 要落别处（如 /data/local/tmp）就先下到 Download，再用 shell 的 mv 搬\n★在 App 界面里直接调它必须放子线程，MCP 侧天然在子线程，不用管。";
     public static volatile String TD_DOWNLOAD_URL = "下载地址（http/https 完整网址）";
     public static volatile String TD_DOWNLOAD_DIR = "存到哪个目录（可选，默认 Reticle 的 dl 目录；只允许 Reticle 的 dl 目录、/sdcard/Download）";
     public static volatile String TD_DOWNLOAD_NAME = "存成什么文件名（可选，默认取网址最后一段）";
@@ -1793,7 +1815,7 @@ public class Words {
         + "· texts 整屏文字按行列出：t 文字＋b 矩形（中心自算），不依赖能不能点，控件树读不到时用它\n"
         + "· windows 列可见窗口，含分屏、小窗、悬浮窗\n"
         + "例子：{\"action\":\"shot\"}｜{\"action\":\"ui\"}｜{\"action\":\"ocr\",\"region\":[0,0,0.5,0.5]}";
-    public static volatile String TD_FILE = "文件三件事，各走各的\n· download：任意 url 下文件，只能落 dl 目录或 /sdcard/Download；只给 id 是查进度\n· 表格只认 xlsx、xlsm、csv：info 画像｜read 取区间｜query 跑 SQL｜export 转 xlsx 或 csv｜preview 把表排成 PDF｜find 按名找表\n· xls 与 et 读不了，先另存 xlsx；ods 同理\n· 别的文件不归这里：文本、代码、日志用 shell cat／head，图片用 see\n· csv 只有一张表，别传 sheet；表内小标题行会被当成数据，聚合前自己过滤\n· find 只扫 Download/WeiXin、Download、Documents 三层，只命中表格后缀\n· name 两用：download 时是文件名，find 时是名字片段，可用星号通配\n· save 是复制不是移动，源文件留着；视频进 Movies/Reticle、图片进 Pictures/Reticle；重名时系统自己加序号\n例子：{\"action\":\"info\",\"path\":\"数据.xlsx\"}｜{\"action\":\"query\",\"sql\":\"select count(*) from t1\"}";
+    public static volatile String TD_FILE = "文件三件事，各走各的\n· download：任意 url 下文件，只能落 dl 目录或 /sdcard/Download；只给 id 是查进度；什么都不给是列最近任务\n· 表格只认 xlsx、xlsm、csv：info 画像｜read 取区间｜query 跑 SQL｜export 转 xlsx 或 csv｜preview 把表排成 PDF｜find 按名找表\n· xls 与 et 读不了，先另存 xlsx；ods 同理\n· 别的文件不归这里：文本、代码、日志用 shell cat／head，图片用 see\n· csv 只有一张表，别传 sheet；表内小标题行会被当成数据，聚合前自己过滤\n· find 只扫 Download/WeiXin、Download、Documents 三层，只命中表格后缀\n· name 两用：download 时是文件名，find 时是名字片段，可用星号通配\n· save 是复制不是移动，源文件留着；视频进 Movies/Reticle、图片进 Pictures/Reticle；重名时系统自己加序号\n例子：{\"action\":\"info\",\"path\":\"数据.xlsx\"}｜{\"action\":\"query\",\"sql\":\"select count(*) from t1\"}";
     public static volatile String TD_ACT = "一个手势\n· tap 与 longpress 用 x y，swipe 用 x1 y1 x2 y2，key 只认 back／home／recents\n· 坐标一律 0~1 比例，正中是 0.5 0.5\n· ms 是按住或滑动毫秒：tap 默认 60，longpress 800，swipe 300\n例子：{\"action\":\"tap\",\"x\":0.5,\"y\":0.5}｜{\"action\":\"swipe\",\"x1\":0.5,\"y1\":0.8,\"x2\":0.5,\"y2\":0.2}";
     public static volatile String TD_GRADLE = "构建机器：装好就能编任何 Gradle 工程\n· 不带参数：查。就位返回运行时位置、两档版本、AI 手册路径；缺件返回缺哪几件、共多少 MB\n· doc=1：返回完整手册全文，不需要环境就位；换版本、换 platform、踩坑全在里面\n· download=1：缺件就开始下，立刻返回源与计划；再调一次返回进度、速度、预计剩余\n· dir 换料仓位置（默认本包运行目录下的 chain）\n· 部署完铺四样：bin/run 起构建、bin/run.worker 真跑、bin/st 看状态、README.md 手册\n· 料仓里的件可整个替换，能跑就算数；自己下的料扔 .inbox，按字节数与 sha256 认领\n例子：{}｜{\"doc\":1}｜{\"download\":1}｜{\"dir\":\"/sdcard/我的仓\"}";
     public static volatile String TD_INSTALL = "装 APK\n· apk 给完整路径；dir 给工程目录，自动找最新产物\n· 大概率拉起系统安装页，需要用户点「授权本次安装」\n· 装没装上看 lastUpdateTime，不看截图；装机超时不等于失败\n例子：{\"apk\":\"/sdcard/Download/a.apk\"}｜{\"dir\":\"/sdcard/ReticleExp/工程\"}";
@@ -2015,8 +2037,8 @@ public class Words {
     public static volatile String TL_SEE = "看屏幕：截图、中文认字、控件树、全部文本行、可见窗口；用 action 指明看哪一个。";
     public static volatile String TL_SEE_ACTION = "shot 截图 ／ ocr 中文认字 ／ ui 控件树 ／ texts 全部文本行 ／ windows 可见窗口";
     public static volatile String TL_SEE_MAX = "最多回多少条，控件树与文本行都用它";
-    public static volatile String TL_FILE = "下文件、读查表格（只认 xlsx／xlsm／csv）、把成品存进系统相册；别的文件走 shell 或 see";
-    public static volatile String TL_FILE_ACTION = "info 表格画像 ／ read 取表格区间 ／ query 表格上跑 SQL ／ export 表格转 xlsx 或 csv ／ preview 表格排成 PDF ／ find 按名找表格 ／ download 下任意文件 ／ save 把文件复制进系统相册";
+    public static volatile String TL_FILE = "下文件（可 1~16 片、阻塞或后台）／读查表格（只认 xlsx／xlsm／csv）／把成品存进相册；别的文件走 shell 或 see";
+    public static volatile String TL_FILE_ACTION = "info 表格画像 ／ read 取表格区间 ／ query 表格上跑 SQL ／ export 表格转 xlsx 或 csv ／ preview 表格排成 PDF ／ find 按名找表格 ／ download 下任意文件（mode／parts／stall_sec／slow_sec）／ save 把文件复制进系统相册";
     public static volatile String TL_FILE_NAME = "download 时是文件名；find 时是名字片段，可带 * 通配；save 时换成这个名字存进相册，不给就沿用原名";
     public static volatile String TL_KEY = "back 返回 ／ home 主页 ／ recents 最近任务";
     public static volatile String TL_DURATION = "动作持续时长（毫秒）";

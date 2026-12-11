@@ -12,17 +12,18 @@ import java.util.HashMap;
 import java.util.Locale;
 
 /**
- * 12-03 · 下载通知（独立一条，带进度条）。
+ * 下载通知（独立一条，带进度条）。
  *
  * 两条下载各走各的编号：通用 file download 一个任务一个号（1601 起），构建环境固定 1700。
- * 900 毫秒一刷，内容＝百分比 · 已下/总量 · 实时速度 · 预计剩余；展开看保存路径（文件）或当前件（环境）。
- * 完成时右侧换矢量勾图标，通知转为可划掉。
+ * 12-11：刷新间隔 900ms → 1.5 秒；<10MiB 的任务由调用方干脆不 begin（nt 为 null，全部方法空转）；
+ *        停滞／过慢另发一条 CH_TEST（会响）提醒用户，恢复后撤掉。
  */
 class DlNotif {
 
     static final int ID_ENV = 1700;
     private static final int ID_FILE_BASE = 1600;
-    private static final long GAP = 900L;
+    private static final int WARN_OFFSET = 1000;
+    private static final long GAP = 1500L;
 
     static final class S {
         int id;
@@ -84,6 +85,45 @@ class DlNotif {
         } catch (Throwable t) { Notifier.nlog(c, "dl tick err " + t); }
     }
 
+    /**
+     * 停滞／过慢告警：单独一条会响的（CH_TEST），编号＝任务号＋1000。
+     * kind＝stall／slow；sec＝阈值秒数。
+     */
+    static void warn(Context c, S s, String id, String kind, int sec, String name, long done, long total, long speed) {
+        if (s == null) return;
+        try {
+            int pct = total > 0 ? (int) Math.min(100L, done * 100L / total) : 0;
+            String title = "stall".equals(kind)
+                    ? String.format(Locale.ROOT, Words.NT_DL_WARN_STALL_FMT, sec, name)
+                    : String.format(Locale.ROOT, Words.NT_DL_WARN_SLOW_FMT, sec, name);
+            StringBuilder body = new StringBuilder();
+            if (total > 0) body.append(pct).append("%").append(Words.NT_JOIN);
+            body.append(String.format(Locale.ROOT, Words.NT_DL_SIZE_FMT, Downloader.human(done),
+                    total > 0 ? Downloader.human(total) : Words.RP_DL_SIZE_UNKNOWN));
+            if (speed > 0) body.append(Words.NT_JOIN).append(String.format(Locale.ROOT, Words.NT_DL_SPEED_FMT, Downloader.human(speed)));
+            body.append("\n").append(Words.NT_DL_WARN_TAIL).append(id);
+
+            Notifier.mkChannels(c);
+            Notification.Builder b = Notifier.mkBase(c, Notifier.CH_TEST);
+            b.setContentTitle(title);
+            b.setContentText(body.toString().replace("\n", " "));
+            b.setStyle(new Notification.BigTextStyle().bigText(body.toString()));
+            b.setContentIntent(Notifier.mkOpen(c));
+            b.setOngoing(false);
+            b.setAutoCancel(true);
+            b.setOnlyAlertOnce(false);
+            b.setShowWhen(false);
+            b.setSmallIcon(R.drawable.ic_act_down);
+            nm(c).notify(s.id + WARN_OFFSET, b.build());
+        } catch (Throwable t) { Notifier.nlog(c, "dl warn err " + t); }
+    }
+
+    /** 速度恢复：撤掉告警那条。 */
+    static void unwarn(Context c, S s) {
+        if (s == null) return;
+        try { nm(c).cancel(s.id + WARN_OFFSET); } catch (Throwable t) { }
+    }
+
     static void end(Context c, S s, boolean ok, String detail) {
         if (s == null || s.over) return;
         s.over = true;
@@ -113,6 +153,7 @@ class DlNotif {
             b.setProgress(0, 0, false);
             if (ok) b.setLargeIcon(check(c));
             nm(c).notify(s.id, b.build());
+            try { nm(c).cancel(s.id + WARN_OFFSET); } catch (Throwable t2) { }
         } catch (Throwable t) { Notifier.nlog(c, "dl end err " + t); }
     }
 

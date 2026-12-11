@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="app.reticle"
-    android:versionName="2.0.1-alpha">
+    android:versionName="2.0.2-alpha">
     <!-- versionCode 不在这里写：出包时由 versionName 派生（major*10000+minor*100+patch），
          公式在 出包链/app/app/build.gradle.kts；2.0.0-alpha ⇒ 20000 -->
     <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="36"/>
