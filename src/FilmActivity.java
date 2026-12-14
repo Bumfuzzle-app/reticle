@@ -76,6 +76,8 @@ public class FilmActivity extends Activity {
     static volatile boolean sStarted;
     static volatile FilmActivity inst;
     static volatile boolean sPreheat;
+    /** 12-15：预热小单不写通知（进度、预览、终态都不写）；真单一律 false。 */
+    static volatile boolean sQuiet;
     /** 12-08 第三轮：编码实况与抽帧跳过，film 工具靠这几项写返回。 */
     static volatile String sEncName = "";
     static volatile int sEncW, sEncH, sTierK, sTierN;
@@ -148,6 +150,12 @@ public class FilmActivity extends Activity {
 
     /** 一单的入参统一落静态量。阻塞与异步两条入口共用，别各写一份——漏一个字段就是串单。 */
     static void params(String html, String outAbs, boolean audio, String stills, boolean canvas, int motion, boolean preview, double rangeA, double rangeB) {
+        params(html, outAbs, audio, stills, canvas, motion, preview, rangeA, rangeB, false);
+    }
+
+    /** 12-15：quiet＝预热小单，不写任何通知；真单一律 false。 */
+    static void params(String html, String outAbs, boolean audio, String stills, boolean canvas, int motion, boolean preview, double rangeA, double rangeB, boolean quiet) {
+        sQuiet = quiet;
         sHtml = html;
         sCanvas = canvas;
         sMotion = motion;
@@ -215,7 +223,12 @@ public class FilmActivity extends Activity {
 
     /** 阻塞式入口：起窗口、等出完片（或失败）。返回成功＝null。 */
     public static String render(Context ctx, String html, String outAbs, boolean audio, String stills, boolean canvas, int motion, boolean preview, double rangeA, double rangeB) {
-        params(html, outAbs, audio, stills, canvas, motion, preview, rangeA, rangeB);
+        return render(ctx, html, outAbs, audio, stills, canvas, motion, preview, rangeA, rangeB, false);
+    }
+
+    /** 12-15：quiet＝预热小单，不写通知。 */
+    public static String render(Context ctx, String html, String outAbs, boolean audio, String stills, boolean canvas, int motion, boolean preview, double rangeA, double rangeB, boolean quiet) {
+        params(html, outAbs, audio, stills, canvas, motion, preview, rangeA, rangeB, quiet);
         // sJobId／sJobT0／sEstMs 由 Film.run 在这之前设好，这里别清
         final CountDownLatch latch = new CountDownLatch(1);
         sLatch = latch;
@@ -1195,6 +1208,7 @@ public class FilmActivity extends Activity {
 
     /** 渲染进度通知：启动一条，之后约一秒一次，带保存路径与预计剩余。 */
     void note(int done, int total) {
+        if (sQuiet) return;
         try {
             String line1;
             long eta = -1;
@@ -1230,6 +1244,7 @@ public class FilmActivity extends Activity {
 
     /** preview 单没有帧号，按第几张报。 */
     void notePreview(int done, int total) {
+        if (sQuiet) return;
         try {
             String line1 = String.format(Locale.ROOT, Words.NT_FILM_PREVIEW, done, total);
             String line2 = String.format(Locale.ROOT, Words.NT_FILM_SAVE_PNG, dirOf(sOutAbs));
@@ -1248,6 +1263,7 @@ public class FilmActivity extends Activity {
 
     /** 终态通知：成功／失败／停。别让「渲染中」那条常驻在通知栏里。 */
     void noteEnd() {
+        if (sQuiet) return;
         try {
             String title;
             String body;

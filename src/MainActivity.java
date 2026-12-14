@@ -571,7 +571,7 @@ public class MainActivity extends AppCompatActivity {
                 public void run() {
                     try {
                         FilmActivity.render(MainActivity.this, WARM_HTML,
-                                new java.io.File(getExternalCacheDir(), "warmup.mp4").getAbsolutePath(), false, "", false, 0, false, -1, -1);
+                                new java.io.File(getExternalCacheDir(), "warmup.mp4").getAbsolutePath(), false, "", false, 0, false, -1, -1, true);
                         // 12-09：日志／diag／state 都在 external cache（原先删的是 internal 的同名文件，从来没删到）
                         try { new java.io.File(getExternalCacheDir(), "warmup.mp4").delete(); } catch (Throwable t2) { }
                         try { new java.io.File(getExternalCacheDir(), "warmup.mp4.log").delete(); } catch (Throwable t2) { }
@@ -627,7 +627,7 @@ public class MainActivity extends AppCompatActivity {
         try {
             if (!aliveQ(FilmActivity.inst)) {
                 java.io.File out = new java.io.File(getExternalCacheDir(), "warmup.mp4");
-                FilmActivity.render(this, WARM_HTML, out.getAbsolutePath(), false, "", false, 0, false, -1, -1);
+                FilmActivity.render(this, WARM_HTML, out.getAbsolutePath(), false, "", false, 0, false, -1, -1, true);
                 try { out.delete(); } catch (Throwable t) { }
                 try { new java.io.File(getExternalCacheDir(), "warmup.mp4.log").delete(); } catch (Throwable t) { }
                 try { new java.io.File(getExternalCacheDir(), "warmup.mp4.diag").delete(); } catch (Throwable t) { }

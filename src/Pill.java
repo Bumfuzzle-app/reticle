@@ -662,6 +662,21 @@ public class Pill {
         } catch (Throwable t) { return false; }
     }
 
+    /** 12-15：开关开着却没填 note ⇒ 在工具返回里提醒一句。填不填取决于 AI，这是唯一能提醒的地方。 */
+    static boolean noteMissing(Context c, String req) {
+        if (c == null || req == null) return false;
+        try {
+            if (!McpServer.noteOn(c)) return false;
+            JSONObject o = new JSONObject(req);
+            if (!"tools/call".equals(o.optString("method", ""))) return false;
+            JSONObject p = o.optJSONObject("params");
+            if (p == null) return false;
+            if (p.optString("name", "").length() == 0) return false;
+            JSONObject a = p.optJSONObject("arguments");
+            return noteOf(a).length() == 0;
+        } catch (Throwable t) { return false; }
+    }
+
     /** 外部流程（构建环境等）借胶囊说一句。 */
     public static void hint(final String text) {
         final Pill m = S;

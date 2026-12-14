@@ -531,11 +531,11 @@ final class WordsLang {
         Words.TL_RENDER_WIDTH = "输出宽度，单位 px，120 到 2000；默认 794";
         Words.TL_RENDER_SCALE = "缩放倍数，1 到 4";
         Words.TL_RENDER_CROP = "PNG 裁切：none ／ auto ／ x,y,w,h";
-        Words.TL_RENDER_OUT = "输出文件名，不带扩展名，落在运行目录的 render 子目录；只收文件名，不收路径；不给就按时间自动起名；要给用户留成品，用 file 的 save";
+        Words.TL_RENDER_OUT = "输出文件名，不带扩展名，落在 /sdcard/Reticle/render/；只收文件名，不收路径；不给就按时间自动起名；要给用户留成品，用 file 的 save";
         Words.TL_RENDER_THEME = "版式：default ／ poster ／ invoice";
-        Words.TL_FILM = "把一页网页逐帧录成 mp4；页面源码先写成文件，src 指路径；preview=1 只出抽帧 PNG，几秒看效果；id 查单、recent 列单、stop=1 停单；预计超 90 秒立刻回单号，不到 90 秒的最多同步等 50 秒，没出完也回单号。";
-        Words.TL_FILM_SRC = "页面源码文件：先把整页写成 .html（例如 shell 里 cat > 运行目录/src/a.html <<'EOT'），再给这里路径。给绝对路径；只给文件名或相对路径时读运行目录下的 src/。单边 ≤3840、宽高偶数、fps ≤60、时长 ≤120 秒。页面必须声明 window.DEMO = {width,height,fps,duration}、实现 renderAt(t)、资源加载完（fonts 与图片 decode）置 window.__ready = true；禁 rAF 与 Date.now。文件上限 4 MB；估时超四小时直接拒，要硬投给 force=1";
-        Words.TL_FILM_OUT = "输出文件名，不带扩展名，落在运行目录的 film 子目录；只收文件名，不收路径；不给就按时间自动起名；preview=1 时只决定 PNG 落在同一目录，不写 mp4；要给用户留成品，用 file 的 save";
+        Words.TL_FILM = "把一页网页逐帧录成 mp4；源码先写成 .html 放进 /sdcard/Reticle/src/，src 给路径；成品落 /sdcard/Reticle/film/；preview=1 只出抽帧 PNG，几秒看效果；id 查单、recent 列单、stop=1 停单；预计超 90 秒立刻回单号，不到 90 秒的最多同步等 50 秒，没出完也回单号。";
+        Words.TL_FILM_SRC = "页面源码文件：先把整页写成 .html（例如 shell 里 cat > /sdcard/Reticle/src/a.html <<'EOT'），再给这里路径。绝对路径照用；只给文件名或相对路径时读 /sdcard/Reticle/src/（该目录一定存在，不用建）。单边 ≤3840、宽高偶数、fps ≤60、时长 ≤120 秒。页面必须声明 window.DEMO = {width,height,fps,duration}、实现 renderAt(t)、资源加载完（fonts 与图片 decode）置 window.__ready = true；禁 rAF 与 Date.now。文件上限 4 MB；估时超四小时直接拒，要硬投给 force=1";
+        Words.TL_FILM_OUT = "输出文件名，不带扩展名，落在 /sdcard/Reticle/film/；只收文件名，不收路径；不给就按时间自动起名；preview=1 时只决定 PNG 落在同一目录，不写 mp4；要给用户留成品，用 file 的 save";
         Words.TL_FILM_AUDIO = "是否合成音轨，1 有 0 无";
         Words.TL_FILM_STILLS = "抽帧时间点，秒，逗号分隔，最多 15 个，例如 0,1.5,3；自查给 2 到 3 张就够，每张几百 KB 会占上下文";
         Words.TL_FILM_CANVAS = "页面用 canvas 2D 画图时给 1（软件层，否则逐帧内容不更新）；纯 DOM 与 SVG 不用开";
@@ -565,8 +565,8 @@ final class WordsLang {
         Words.RP_FILM_C_ASPECT = "页面尺寸 %d×%d 的短边只有 %d 像素，编码器认不了。高度要到 128 以上，宽度也没有更小的档，把短边提到 128 再试。";
         Words.RP_FILM_C_FAIL = "出片失败，日志见 %s";
         Words.RP_FILM_TAIL = "%s（末 %d 行）";
-        Words.RP_FILM_NO_SRC = "没给 src：先把整页写成 .html 文件，再用 src 给路径；只给文件名就读运行目录下的 src/。";
-        Words.RP_FILM_HTML_GONE = "html 参数已废：页面源码改成写文件，src 给路径（只给文件名就读运行目录下的 src/）。";
+        Words.RP_FILM_NO_SRC = "没给 src：先把整页写成 .html 文件，再用 src 给路径；只给文件名就读 /sdcard/Reticle/src/。";
+        Words.RP_FILM_HTML_GONE = "html 参数已废：页面源码改成写文件，src 给路径（只给文件名就读 /sdcard/Reticle/src/）。";
         Words.RP_FILM_SRC_BAD = "读不到源码：%s（%s）。把整页写成一个 .html 再调，或换 src 路径。";
         Words.RP_FILM_SRC_READ = "源码：%s（%s，改于 %s）";
         Words.RP_FILM_SRC_GONE = "这单的源码文件已经不在了";
@@ -1293,7 +1293,7 @@ final class WordsLang {
         Words.TD_DO_CHAIN_OBSERVE = "observe：在第 N 步（1 起算）之后把当时的屏幕现状（前台包名＋可见文字）一并回给你；0＝不额外回";
         Words.TD_WINDOWS = "列出当前无障碍看得见的窗口（类型/包名/边界/是否整屏/是否活动），用来查分屏·小窗·悬浮窗——也是分屏下坐标排查的探针。split=1 表示当前可能是分屏/多窗口。★多窗口时 ui 只给「有焦点的那个窗口」的节点：要操作另一个窗口，先点它一下，或用 tap_text 的认字兜底。";
         Words.TL_BUILD_WHERE = "构建目录默认 /sdcard/Reticle/工程，也可在 /sdcard/Reticle/build.conf 写 PROJECT_DIR 指走";
-        Words.HP_NOTE_LINE = "· 每个工具都有 note 参数，可省：写了就显示在通知里，用用户对话的语言写短；不写则显示工具名与动作。用户可在高级页关掉。\n";
+        Words.HP_NOTE_LINE = "· 每个工具都有 note 参数，可省：写了就显示在通知里，用用户对话的语言写短；不写则显示工具名与动作，工具返回里也会补一句提醒。用户可在高级页关掉。\n";
         Words.HP_FIRST = "你该先知道的几件事：\n" + "· 你在一台真手机上：tap／swipe／input 都是真动手。动手前先用 ui（控件树）或 ocr（认字）看清屏幕，别盲点。\n" + "· 坐标一律 0~1 比例（正中＝0.5,0.5）；按文字找东西优先用 tap_text。\n" + "· 眼睛：ui → ocr → shot（自己看图）；手：shell 跑命令，download 取网络文件。\n" + "· 要在这台手机上做个 App：gradle download=1 装构建机器，再照工程里的 README.md 用 bin/run 出包，最后 install 装机。\n" + "· 每个工具的全文：help tool=<名字>。\n" + "· shell 默认 30 秒超时（可带 timeout_ms，上限 60 秒）；长任务用 nohup 后台跑。\n" + "· 探针：前台包看 status；功耗走 BatteryManager；手电筒看 dumpsys media.camera 的 Active Camera Clients（无开关状态字段）。\n";
         Words.RP_ST_HOST = "宿主：";
         Words.RP_ST_PID = "｜pid＝";
@@ -1414,6 +1414,7 @@ final class WordsLang {
         Words.CF_FOLD_SUB_PILL = "显示开关、让位名单";
         Words.PILL_PREVIEW = "实况胶囊 · 预览";
         Words.PILL_NOTE_TOO_LONG = "⚠ Note 参数填写过长！下一次请注意控制";
+        Words.RP_NOTE_MISSING = "⚠ 这次没填 note：每个调用都该跟一句，用用户对话的语言说明这一步在干什么，不超过 20 字。";
         Words.PILL_RUN_FILM = "渲染中 %1$d秒 %2$d%%";
         Words.PILL_RUN_DL = "下载中 %1$d秒 %2$d%%";
         Words.PILL_RUN_PLAIN = "%1$s %2$d秒";
@@ -1440,7 +1441,7 @@ final class WordsLang {
         Words.TD_GRADLE = "构建机器：装好就能编任何 Gradle 工程\n· 不带参数：查。就位返回运行时位置、两档版本、AI 手册路径；缺件返回缺哪几件、共多少 MB\n· doc=1：返回完整手册全文，不需要环境就位；换版本、换 platform、踩坑全在里面\n· download=1：缺件就开始下，立刻返回源与计划；再调一次返回进度、速度、预计剩余\n· dir 换料仓位置（默认 /sdcard/工作目录/构建/料仓）\n· 部署完铺四样：bin/run 起构建、bin/run.worker 真跑、bin/st 看状态、README.md 手册\n· 料仓里的件可整个替换，能跑就算数；自己下的料扔 .inbox，按字节数与 sha256 认领\n例子：{}｜{\"doc\":1}｜{\"download\":1}｜{\"dir\":\"/sdcard/我的仓\"}";
         Words.TD_INSTALL = "装 APK\n· apk 给完整路径；dir 给工程目录，自动找最新产物\n· 大概率拉起系统安装页，需要用户点「授权本次安装」\n· 装没装上看 lastUpdateTime，不看截图；装机超时不等于失败\n例子：{\"apk\":\"/sdcard/Download/a.apk\"}｜{\"dir\":\"/sdcard/ReticleExp/工程\"}";
         Words.TD_CHAIN = "装构建环境\n· install 装料（后台跑）｜status 看进度，默认这个\n· name 选件：jdk／syslib／gradle／plat／bt／ptools／basic\n· 只认登记过 sha256 的件，没登记的一律不装\n· 工程依赖的 jar 与 aar 不归它，走工程自己的仓\n例子：{\"action\":\"status\"}｜{\"action\":\"install\",\"name\":\"basic\"}";
-        Words.TD_FILM = "出片与预览的故障排查\n· 出片窗口被系统回收：把 Reticle 拉到前台，点功能页的「渲染窗口不在，点这里预热」胶囊；开着高级页「进入应用时自动预热」时，进一次 App 就会自己建\n· 第二帧起画面不动：页面用 canvas 2D 却没给 canvas=1\n· 抽帧是黑的或几张一模一样：工具会自己发现并提示；页面用 canvas 2D 就要给 canvas=1，或 renderAt(t) 里用了 rAF、Date.now()、未播种随机\n· 最后一帧是 (frames-1)/fps，不是 duration；按 t/duration 算进度，结尾会差一帧\n· 音轨比片长长会把成片拉长，PCM 按 duration 裁\n· 同名 out 会覆盖，返回里提一句「已覆盖」\n· 页面引不了本地图：file:// 子资源被 WebView 拦，只能 base64 或 https\n· 出片与预览期间 see、shot 截不到，虚拟屏不在物理屏上\n· 高度低于 121~128 编码器不认；估时超 90 秒立刻受理、在后台继续渲，不到 90 秒的最多同步等 50 秒，还没出完也回单号，用 id 查；这期间再投新单会被拒，先用 id 看或 stop=1 停；剩下的门是四小时估时\n· 熄屏能出片但慢约三倍\n· 失败现场在 <out>.log 与 <out>.diag；页面 console 报错与未捕获异常也落 <out>.log，行首 js:，最多 40 条\n· 停单不是瞬时：编码器还有缓冲，会多渲十几帧；停下来的片子只含已渲那一段\n· <out>.state 每 30 帧写一次，进程被杀留下的是裸 h264，播放器打不开，不能续渲\n· id 查单、recent 列最近单：状态一律读 <out>.state，不占写锁\n· 估时按像素与 fps 粗算，不是保证；门只挡四小时以上，4K 再叠 motion 能到小时级\n· 源码改一处就用 shell 改文件，别每次重发整页；src 只给文件名时读运行目录下的 src/";
+        Words.TD_FILM = "出片与预览的故障排查\n· 出片窗口被系统回收：把 Reticle 拉到前台，点功能页的「渲染窗口不在，点这里预热」胶囊；开着高级页「进入应用时自动预热」时，进一次 App 就会自己建\n· 第二帧起画面不动：页面用 canvas 2D 却没给 canvas=1\n· 抽帧是黑的或几张一模一样：工具会自己发现并提示；页面用 canvas 2D 就要给 canvas=1，或 renderAt(t) 里用了 rAF、Date.now()、未播种随机\n· 最后一帧是 (frames-1)/fps，不是 duration；按 t/duration 算进度，结尾会差一帧\n· 音轨比片长长会把成片拉长，PCM 按 duration 裁\n· 同名 out 会覆盖，返回里提一句「已覆盖」\n· 页面引不了本地图：file:// 子资源被 WebView 拦，只能 base64 或 https\n· 出片与预览期间 see、shot 截不到，虚拟屏不在物理屏上\n· 高度低于 121~128 编码器不认；估时超 90 秒立刻受理、在后台继续渲，不到 90 秒的最多同步等 50 秒，还没出完也回单号，用 id 查；这期间再投新单会被拒，先用 id 看或 stop=1 停；剩下的门是四小时估时\n· 熄屏能出片但慢约三倍\n· 失败现场在 <out>.log 与 <out>.diag；页面 console 报错与未捕获异常也落 <out>.log，行首 js:，最多 40 条\n· 停单不是瞬时：编码器还有缓冲，会多渲十几帧；停下来的片子只含已渲那一段\n· <out>.state 每 30 帧写一次，进程被杀留下的是裸 h264，播放器打不开，不能续渲\n· id 查单、recent 列最近单：状态一律读 <out>.state，不占写锁\n· 估时按像素与 fps 粗算，不是保证；门只挡四小时以上，4K 再叠 motion 能到小时级\n· 源码改一处就用 shell 改文件，别每次重发整页；src 只给文件名时读 /sdcard/Reticle/src/";
         Words.TD_RENDER = "出图出文档的故障排查\n· png 走虚拟屏：起窗口那约 200 ms 里 see 与 shot 截不到渲染页\n· 第一次调用（或实例被回收后）会闪一下，之后复用热实例不闪\n· App 在后台：自起被拦就改走 shell；两条都不成才报窗口没起来——把 Reticle 拉到前台，或改用 format=pdf（离屏不出窗）\n· html 里引本地图不显示（file:// 子资源被 WebView 拦），要带图走 md 的 ![]() 或 base64\n· crop=auto 只对纯色背景稳；poster 在 scale 2 可能溢出\n· 同名 out 直接覆盖，不吭声";
         Words.RP_SHEET_BADACT = "！action 只认 info read query export preview find，收到的是 %s";
         Words.RP_SHEET_NOPATH = "！要 path，例如 path=/sdcard/Download/WeiXin/月度报表.xlsx，不知道路径就先 find name=*月*";
@@ -1963,8 +1964,8 @@ final class WordsLang {
         Words.MA_NOTE_T = "note 参数";
         Words.MA_NOTE_SUB = "每次调用都附一句说明";
         Words.MA_NOTE_SW_T = "要求 AI 写 note";
-        Words.MA_NOTE_SW_D = "开＝每个工具的参数表里都有 note 且必填；关＝不出现，省一点常驻上下文。";
-        Words.MA_NOTE_LEAD = "note 是跟着每次工具调用的那一句说明。开着时每个工具都有它且必填，描述要求用你对话的语言写——通知栏里显示的就是这一句，比自动摘要准。\n关掉后参数表里没有 note，AI 不用写，通知退回按参数自动生成的摘要。\n改完立刻生效，AI 下一次取工具列表就看到，不用重启服务。会话进行中尽量别来回拨：工具面一变，客户端那边的上下文缓存会整段作废。";
+        Words.MA_NOTE_SW_D = "开＝每个工具的参数表里都有 note，AI 该填；关＝不出现，省一点常驻上下文。填不填取决于 AI，忽略时返回里会提醒一句。";
+        Words.MA_NOTE_LEAD = "note 是跟着每次工具调用的那一句说明。开着时每个工具的参数表里都有它，要求用你对话的语言写——通知栏里显示的就是这一句，比自动摘要准；漏填时工具返回里会补一句提醒。\n关掉后参数表里没有 note，AI 不用写，通知退回按参数自动生成的摘要。\n改完立刻生效，AI 下一次取工具列表就看到，不用重启服务。会话进行中尽量别来回拨：工具面一变，客户端那边的上下文缓存会整段作废。\n免责一句：填不填最终还是看 AI，它要是忽略掉，这边没有强制手段，只能在返回里提醒一句。";
         Words.MA_NOTE_EG = "例：note＝「查一下相册里有几张图」。";
         Words.MA_PROD_T = "产物";
         Words.MA_PROD_SUB = "film 与 render 落在哪、占多少、怎么清";
@@ -2685,11 +2686,11 @@ final class WordsLang {
         Words.TL_RENDER_WIDTH = "Output width in px, 120 to 2000; default 794";
         Words.TL_RENDER_SCALE = "Scale factor, 1 to 4";
         Words.TL_RENDER_CROP = "PNG crop: none / auto / x,y,w,h";
-        Words.TL_RENDER_OUT = "Output file name, no extension, lands in the render folder of the working directory; name only, no path; omit it for a timestamped name; to keep a result for the user, use file save";
+        Words.TL_RENDER_OUT = "Output file name, no extension, lands in /sdcard/Reticle/render/; name only, no path; omit it for a timestamped name; to keep a result for the user, use file save";
         Words.TL_RENDER_THEME = "Layout: default / poster / invoice";
-        Words.TL_FILM = "Renders a web page to mp4; write the page to a file and point src at it; preview=1 returns still PNGs in seconds; id queries a job, recent lists jobs, stop=1 cancels; over 90 s returns the id at once, under that waits at most 50 s then returns the id too.";
-        Words.TL_FILM_SRC = "Page source file: write the whole page to an .html first (e.g. cat > <run dir>/src/a.html <<'EOT' in shell), then pass its path here. An absolute path is used as is; a bare name or relative path reads <run dir>/src/. Side ≤3840, even width and height, fps ≤60, duration ≤120 s. The page must declare window.DEMO = {width,height,fps,duration}, implement renderAt(t), and set window.__ready = true once fonts and images are ready; no rAF or Date.now. File limit 4 MB; an estimate over four hours is rejected, pass force=1 to push through.";
-        Words.TL_FILM_OUT = "Output file name, no extension, lands in the film folder of the working directory; name only, no path; omit it for a timestamped name; with preview=1 it only sets where the PNGs land, no mp4 is written; to keep a result for the user, use file save";
+        Words.TL_FILM = "Renders a web page to mp4; write the page to an .html first and put it in /sdcard/Reticle/src/, point src at it; results land in /sdcard/Reticle/film/; preview=1 returns still PNGs in seconds; id queries a job, recent lists jobs, stop=1 cancels; over 90 s returns the id at once, under that waits at most 50 s then returns the id too.";
+        Words.TL_FILM_SRC = "Page source file: write the whole page to an .html first (e.g. cat > /sdcard/Reticle/src/a.html <<'EOT' in shell), then pass its path here. An absolute path is used as is; a bare name or relative path reads /sdcard/Reticle/src/ (that folder always exists, no need to create it). Side ≤3840, even width and height, fps ≤60, duration ≤120 s. The page must declare window.DEMO = {width,height,fps,duration}, implement renderAt(t), and set window.__ready = true once fonts and images are ready; no rAF or Date.now. File limit 4 MB; an estimate over four hours is rejected, pass force=1 to push through.";
+        Words.TL_FILM_OUT = "Output file name, no extension, lands in /sdcard/Reticle/film/; name only, no path; omit it for a timestamped name; with preview=1 it only sets where the PNGs land, no mp4 is written; to keep a result for the user, use file save";
         Words.TL_FILM_AUDIO = "Whether to synthesize an audio track, 1 yes 0 no";
         Words.TL_FILM_STILLS = "Still times in seconds, comma separated, at most 15, e.g. 0,1.5,3; 2 or 3 is enough for a self check, each PNG costs context";
         Words.TL_FILM_CANVAS = "Set 1 when the page draws with canvas 2D (software layer, otherwise frames repeat); not needed for plain DOM or SVG";
@@ -2719,8 +2720,8 @@ final class WordsLang {
         Words.RP_FILM_C_ASPECT = "Page size %d×%d has a short side of only %d px, which the encoder cannot handle. Height must be 128 or more and there is no smaller width tier; raise the short side to 128 and try again.";
         Words.RP_FILM_C_FAIL = "Render failed, see the log at %s";
         Words.RP_FILM_TAIL = "%s (last %d lines)";
-        Words.RP_FILM_NO_SRC = "No src: write the whole page to an .html file first, then pass its path; a bare name reads <run dir>/src/.";
-        Words.RP_FILM_HTML_GONE = "The html parameter is retired: write the page to a file and pass src (a bare name reads <run dir>/src/).";
+        Words.RP_FILM_NO_SRC = "No src: write the whole page to an .html file first, then pass its path; a bare name reads /sdcard/Reticle/src/.";
+        Words.RP_FILM_HTML_GONE = "The html parameter is retired: write the page to a file and pass src (a bare name reads /sdcard/Reticle/src/).";
         Words.RP_FILM_SRC_BAD = "Cannot read the source: %s (%s). Write the whole page to an .html and call again, or use another src path.";
         Words.RP_FILM_SRC_READ = "Source: %s (%s, modified %s)";
         Words.RP_FILM_SRC_GONE = "The source file of this job is gone";
@@ -3447,7 +3448,7 @@ final class WordsLang {
         Words.TD_DO_CHAIN_OBSERVE = "observe: after step N (1-based) also return the screen state at that moment (foreground package name + visible text); 0 = no extra report";
         Words.TD_WINDOWS = "List the windows Accessibility can currently see (type / package name / bounds / full screen or not / active), for checking split screen, small windows and floating windows - also a probe for coordinate debugging in split screen. split=1 means split screen / multi-window is likely. ★With multiple windows, ui only gives the nodes of the focused window: to act on another window, tap it once first, or use tap_text's OCR fallback.";
         Words.TL_BUILD_WHERE = "Build directory defaults to /sdcard/Reticle/工程, or write PROJECT_DIR in /sdcard/Reticle/build.conf to point it elsewhere";
-        Words.HP_NOTE_LINE = "· Every tool has a note parameter, optional: when set it is what the notification and island show, written short in the user's language; when omitted the tool name and action are shown. The user can turn it off on the Advanced page.\n";
+        Words.HP_NOTE_LINE = "· Every tool has a note parameter, optional: when set it is what the notification and island show, written short in the user's language; when omitted the tool name and action are shown and the tool result appends a reminder. The user can turn it off on the Advanced page.\n";
         Words.HP_FIRST = "A few things to know first:\n" + "· You are on a real phone: tap/swipe/input really act. Look at the screen with ui (view tree) or ocr (text recognition) before acting, never tap blind.\n" + "· Every coordinate is a 0~1 ratio (center = 0.5,0.5); prefer tap_text when you are after something by its text.\n" + "· Eyes: ui → ocr → shot (look at the image yourself); hands: shell runs commands, download fetches files from the network.\n" + "· To build an app on this phone: gradle download=1 sets up the build machine, then follow the README.md in the project and build with bin/run, and finally install the APK.\n" + "· Full text for each tool: help tool=<name>.\n" + "· shell times out after 30 s by default (timeout_ms up to 60 s); run long jobs in the background with nohup.\n" + "· Probes: the foreground package comes from status; power from BatteryManager; the torch from Active Camera Clients in dumpsys media.camera (there is no on/off field).\n";
         Words.RP_ST_HOST = "Host: ";
         Words.RP_ST_PID = "| pid=";
@@ -3568,6 +3569,7 @@ final class WordsLang {
         Words.CF_FOLD_SUB_PILL = "Visibility, step-aside list";
         Words.PILL_PREVIEW = "Live capsule · preview";
         Words.PILL_NOTE_TOO_LONG = "⚠ The note parameter is too long. Please keep it shorter next time.";
+        Words.RP_NOTE_MISSING = "⚠ note was not filled this time: every call should carry one sentence, in the language you talk to the user in, saying what this step does, 20 characters max.";
         Words.PILL_RUN_FILM = "Rendering %1$ds %2$d%%";
         Words.PILL_RUN_DL = "Downloading %1$ds %2$d%%";
         Words.PILL_RUN_PLAIN = "%1$s %2$ds";
@@ -3594,7 +3596,7 @@ final class WordsLang {
         Words.TD_GRADLE = "Build machine: once installed it can build any Gradle project\n- No arguments: check. When in place it returns the runtime location, both tier versions and the AI manual path; when short it returns which items are missing and the total MB\n- doc=1: return the full manual text, no environment needed; version switches, platform switches and pitfalls are all in there\n- download=1: start fetching what's missing and return the source and plan right away; call again for progress, speed and ETA\n- dir changes the material repo location (defaults to /sdcard/工作目录/构建/料仓)\n- Deployment lays out four things: bin/run starts a build, bin/run.worker does the real work, bin/st shows status, README.md the manual\n- Items in the material repo can be swapped wholesale, all that matters is that it runs; drop your own downloads in .inbox, claimed by byte count and sha256\nExample: {} | {\"doc\":1} | {\"download\":1} | {\"dir\":\"/sdcard/我的仓\"}";
         Words.TD_INSTALL = "Install an APK\n- apk takes a full path; dir takes a project dir and finds the newest output\n- Usually opens the system install page, the user has to tap \"Allow this install\"\n- Check lastUpdateTime to see if it landed, not a screenshot; an install timeout doesn't mean failure\nExample: {\"apk\":\"/sdcard/Download/a.apk\"} | {\"dir\":\"/sdcard/ReticleExp/工程\"}";
         Words.TD_CHAIN = "Install the build environment\n- install fetches materials (runs in the background) | status shows progress, the default\n- name picks the item: jdk/syslib/gradle/plat/bt/ptools/basic\n- Only items with a registered sha256 are accepted, anything else is refused\n- The project's jar and aar dependencies don't go through it, they come from the project's own repos\nExample: {\"action\":\"status\"} | {\"action\":\"install\",\"name\":\"basic\"}";
-        Words.TD_FILM = "Film and preview troubleshooting\n· Film window reclaimed by the system: bring Reticle to the foreground and tap the warm-up capsule on the home screen; with \"warm up when the app opens\" on, opening the app builds it again\n· Picture freezes after the first frame: page draws with canvas 2D but canvas=1 was not passed\n· Stills are black or identical: the tool detects identical stills and says so; either canvas=1 is missing or renderAt(t) uses rAF, Date.now() or unseeded random\n· The last frame is (frames-1)/fps, not duration; progress by t/duration ends one frame short\n· An audio track longer than the clip stretches the mp4, trim PCM to duration\n· Reusing an out name overwrites; the reply says so\n· A page cannot reference local images: file:// sub-resources are blocked by WebView, use base64 or https\n· see and shot cannot capture while film or preview runs, the virtual display is not on the physical screen\n· The encoder needs height 121~128 or more; over 90 s is accepted at once and runs in the background, under that waits at most 50 s then returns the id too; a new job is rejected meanwhile, query it or stop it first; the remaining gate is the four-hour estimate\n· Screen off still renders but about three times slower\n· Failure scene is in <out>.log and <out>.diag; page console errors and uncaught exceptions also land in <out>.log with a js: prefix, at most 40 lines\n· Stopping is not instant: the encoder buffer adds a dozen frames; the stopped clip holds only the rendered part\n· <out>.state is written every 30 frames; if the process is killed you get raw h264 that players cannot open, no resume\n· id queries a job, recent lists jobs: state is read from <out>.state, no write lock\n· Edit the source file with shell instead of resending the whole page; a bare src name reads <run dir>/src/";
+        Words.TD_FILM = "Film and preview troubleshooting\n· Film window reclaimed by the system: bring Reticle to the foreground and tap the warm-up capsule on the home screen; with \"warm up when the app opens\" on, opening the app builds it again\n· Picture freezes after the first frame: page draws with canvas 2D but canvas=1 was not passed\n· Stills are black or identical: the tool detects identical stills and says so; either canvas=1 is missing or renderAt(t) uses rAF, Date.now() or unseeded random\n· The last frame is (frames-1)/fps, not duration; progress by t/duration ends one frame short\n· An audio track longer than the clip stretches the mp4, trim PCM to duration\n· Reusing an out name overwrites; the reply says so\n· A page cannot reference local images: file:// sub-resources are blocked by WebView, use base64 or https\n· see and shot cannot capture while film or preview runs, the virtual display is not on the physical screen\n· The encoder needs height 121~128 or more; over 90 s is accepted at once and runs in the background, under that waits at most 50 s then returns the id too; a new job is rejected meanwhile, query it or stop it first; the remaining gate is the four-hour estimate\n· Screen off still renders but about three times slower\n· Failure scene is in <out>.log and <out>.diag; page console errors and uncaught exceptions also land in <out>.log with a js: prefix, at most 40 lines\n· Stopping is not instant: the encoder buffer adds a dozen frames; the stopped clip holds only the rendered part\n· <out>.state is written every 30 frames; if the process is killed you get raw h264 that players cannot open, no resume\n· id queries a job, recent lists jobs: state is read from <out>.state, no write lock\n· Edit the source file with shell instead of resending the whole page; a bare src name reads /sdcard/Reticle/src/";
         Words.TD_RENDER = "Render troubleshooting\n· png renders on a virtual display: see and shot cannot capture the page during the ~200 ms the window shows\n· The first call (or after the instance is reclaimed) flashes once; later calls reuse the hot instance\n· In the background the system may block the self-launch; render falls back to shell. If both fail it reports the window didn't come up: bring Reticle to the foreground, or switch to format=pdf (off-screen)\n· html cannot show local images (file:// sub-resources are blocked by WebView); use md's ![]() or base64\n· crop=auto is only stable on a solid background; poster may overflow at scale 2\n· Reusing an out name overwrites silently";
         Words.RP_SHEET_BADACT = "! action only accepts info read query export preview find, got %s";
         Words.RP_SHEET_NOPATH = "! path is required, e.g. path=/sdcard/Download/WeiXin/月度报表.xlsx; if you don't know the path, run find name=*月* first";
@@ -4117,8 +4119,8 @@ final class WordsLang {
         Words.MA_NOTE_T = "note field";
         Words.MA_NOTE_SUB = "One line with every call";
         Words.MA_NOTE_SW_T = "Ask the AI for a note";
-        Words.MA_NOTE_SW_D = "On: every tool takes a required note. Off: it is gone and saves a little always-on context.";
-        Words.MA_NOTE_LEAD = "The note is the one line that rides along with every tool call. When on, every tool takes it as a required field and the description asks for the user's language; that line is what the notification shows, and it beats an auto summary.\nWhen off there is no note field, the AI does not write one, and the notification falls back to a summary built from the arguments.\nTakes effect at once, no restart: the AI sees it the next time it lists tools.";
+        Words.MA_NOTE_SW_D = "On: every tool's parameter list carries note and the AI should fill it. Off: it is gone and saves a little always-on context. Whether it is filled is up to the AI; a missing one gets a reminder in the tool result.";
+        Words.MA_NOTE_LEAD = "The note is the one line that rides along with every tool call. When on, every tool's parameter list carries it and the description asks for the user's language; that line is what the notification shows and it beats an auto summary; when it is missing the tool result appends a reminder.\nWhen off there is no note field, the AI does not write one, and the notification falls back to a summary built from the arguments.\nTakes effect at once, no restart: the AI sees it the next time it lists tools.\nOne disclaimer: whether it gets filled still depends on the AI; if it ignores the field there is no way to force it, only the reminder in the result.";
         Words.MA_NOTE_EG = "e.g. note=\"count the photos in the gallery\".";
         Words.MA_PROD_T = "Outputs";
         Words.MA_PROD_SUB = "Where film and render write, how much they take, how to clean";

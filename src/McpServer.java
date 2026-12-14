@@ -792,15 +792,15 @@ public class McpServer {
     }
 
     /** 81 号单 · 并发标记：只在「此刻还有别的调用」时追加一块文本，正文一个字不改（ui／ocr 的 JSON 也不受影响）。 */
-    /** 12-14：note 太长时，在该工具的返回里补一句警告（给助手看）。 */
-    private static String appendNoteWarn(String resp) {
+    /** 12-14：在工具返回里补一句警告（给助手看）。note 漏填、note 太长都走这一条。 */
+    private static String appendWarn(String resp, String text) {
         try {
             JSONObject j = new JSONObject(resp);
             JSONObject res = j.optJSONObject("result");
             if (res == null) return resp;
             JSONArray c = res.optJSONArray("content");
             if (c == null) return resp;
-            c.put(textBlock(Words.PILL_NOTE_TOO_LONG));
+            c.put(textBlock(text));
             return j.toString();
         } catch (Throwable t) { return resp; }
     }
@@ -863,7 +863,8 @@ public class McpServer {
         }
         try { Notifier.selfMode(false); } catch (Throwable t) { }
         if (!selftest) {
-            try { if (Pill.noteTooLong(ctx, req)) rp = appendNoteWarn(rp); } catch (Throwable t) { }
+            try { if (Pill.noteTooLong(ctx, req)) rp = appendWarn(rp, Words.PILL_NOTE_TOO_LONG); } catch (Throwable t) { }
+            try { if (Pill.noteMissing(ctx, req)) rp = appendWarn(rp, Words.RP_NOTE_MISSING); } catch (Throwable t) { }
             try { Pill.done(ctx, req, rp); } catch (Throwable t) { }
         }
         if (cd != null && cd.mark.length() > 0 && rp != null) { try { rp = concMarkJson(req, rp, cd.mark, cd.audit); } catch (Throwable t) { } }

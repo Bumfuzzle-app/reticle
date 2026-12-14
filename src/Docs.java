@@ -104,8 +104,8 @@ public class Docs {
         "- 传输：Streamable HTTP，端点 `/mcp`，请求头 `Authorization: Bearer <令牌>`，缺失或对不上返回 401。",
         "- 授权：无障碍（看与动手）、Shizuku（shell 身份，非 root）、所有文件访问（读写 /sdcard）。少了「所有文件访问」时，构建类工具会整块灰掉——环境与工程会落进 App 私有目录，文件管理器碰不到，装好了也用不上。",
         "- 联网：仅「下载文件」与「检查更新」，后者可在配置页关闭。",
-        "- 运行目录：应用在 /sdcard 下独占一个目录，装完即定，不与其他应用混。令牌存应用私有目录，不落 /sdcard。",
-        "- 产物目录：film 落在运行目录的 film 子目录，render 落在 render 子目录，out 只收文件名、不收路径。高级页的「产物」卡显示两处占用，可一键清中间件（.log、.diag、.state 与出片单的抽帧 PNG），成品不动。要留成品给用户，用 file 的 save 进相册。");
+        "- 运行目录：/sdcard/Reticle（副包是它后面加个 B，规则相同），装完即定，不与其他应用混。film 的源码放它的 src/，成品落它的 film/。令牌存应用私有目录，不落 /sdcard。",
+        "- 产物目录：film 落在 /sdcard/Reticle/film/，render 落在 /sdcard/Reticle/render/，out 只收文件名、不收路径。高级页的「产物」卡显示两处占用，可一键清中间件（.log、.diag、.state 与出片单的抽帧 PNG），成品不动。要留成品给用户，用 file 的 save 进相册。");
 
     static final String TOOLS_MD = String.join("\n",
         ToolTags.clusterToolCount() + " 件，分七组。每条给三样：工具描述原文（即喂给模型的那段）、参数、实现依赖。描述末尾另有一句固定尾巴「细节 help tool=名称」，此处省略。",
@@ -349,8 +349,8 @@ public class Docs {
         "",
         "| 参数 | 说明 |",
         "|---|---|",
-        "| src | 出片时必填，页面源码文件的路径；给绝对路径，或只给文件名（读运行目录下的 `src/`）。先把整页写成一个 `.html` 再调，改一行用 shell 改文件，不必每次重发 |",
-        "| out | 输出文件名，不带扩展名，落在 film 子目录；只收文件名、不收路径；preview 时只决定 PNG 落在同一目录 |",
+        "| src | 出片时必填，页面源码文件的路径；给绝对路径，或只给文件名（读 `/sdcard/Reticle/src/`）。先把整页写成一个 `.html` 再调，改一行用 shell 改文件，不必每次重发 |",
+        "| out | 输出文件名，不带扩展名，落在 `/sdcard/Reticle/film/`；只收文件名、不收路径；preview 时只决定 PNG 落在同一目录 |",
         "| audio | 1 有音轨 0 无；默认 1；preview 时忽略 |",
         "| stills | 抽帧时间点，秒，逗号分隔，最多 15 个；回图最多带 15 张 |",
         "| preview | 1＝只抽帧出 PNG，不建编码器、不写 mp4；要配 stills |",

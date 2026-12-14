@@ -623,11 +623,11 @@ public class Words {
     public static volatile String TL_RENDER_WIDTH = "输出宽度，单位 px，120 到 2000；默认 794";
     public static volatile String TL_RENDER_SCALE = "缩放倍数，1 到 4";
     public static volatile String TL_RENDER_CROP = "PNG 裁切：none ／ auto ／ x,y,w,h";
-    public static volatile String TL_RENDER_OUT = "输出文件名，不带扩展名，落在运行目录的 render 子目录；只收文件名，不收路径；不给就按时间自动起名；要给用户留成品，用 file 的 save";
+    public static volatile String TL_RENDER_OUT = "输出文件名，不带扩展名，落在 /sdcard/Reticle/render/；只收文件名，不收路径；不给就按时间自动起名；要给用户留成品，用 file 的 save";
     public static volatile String TL_RENDER_THEME = "版式：default ／ poster ／ invoice";
-    public static volatile String TL_FILM = "把一页网页逐帧录成 mp4；页面源码先写成文件，src 指路径；preview=1 只出抽帧 PNG，几秒看效果；id 查单、recent 列单、stop=1 停单；预计超 90 秒立刻回单号，不到 90 秒的最多同步等 50 秒，没出完也回单号。";
-    public static volatile String TL_FILM_SRC = "页面源码文件：先把整页写成 .html（例如 shell 里 cat > 运行目录/src/a.html <<'EOT'），再给这里路径。给绝对路径；只给文件名或相对路径时读运行目录下的 src/。单边 ≤3840、宽高偶数、fps ≤60、时长 ≤120 秒。页面必须声明 window.DEMO = {width,height,fps,duration}、实现 renderAt(t)、资源加载完（fonts 与图片 decode）置 window.__ready = true；禁 rAF 与 Date.now。文件上限 4 MB；估时超四小时直接拒，要硬投给 force=1";
-    public static volatile String TL_FILM_OUT = "输出文件名，不带扩展名，落在运行目录的 film 子目录；只收文件名，不收路径；不给就按时间自动起名；preview=1 时只决定 PNG 落在同一目录，不写 mp4；要给用户留成品，用 file 的 save";
+    public static volatile String TL_FILM = "把一页网页逐帧录成 mp4；源码先写成 .html 放进 /sdcard/Reticle/src/，src 给路径；成品落 /sdcard/Reticle/film/；preview=1 只出抽帧 PNG，几秒看效果；id 查单、recent 列单、stop=1 停单；预计超 90 秒立刻回单号，不到 90 秒的最多同步等 50 秒，没出完也回单号。";
+    public static volatile String TL_FILM_SRC = "页面源码文件：先把整页写成 .html（例如 shell 里 cat > /sdcard/Reticle/src/a.html <<'EOT'），再给这里路径。绝对路径照用；只给文件名或相对路径时读 /sdcard/Reticle/src/（该目录一定存在，不用建）。单边 ≤3840、宽高偶数、fps ≤60、时长 ≤120 秒。页面必须声明 window.DEMO = {width,height,fps,duration}、实现 renderAt(t)、资源加载完（fonts 与图片 decode）置 window.__ready = true；禁 rAF 与 Date.now。文件上限 4 MB；估时超四小时直接拒，要硬投给 force=1";
+    public static volatile String TL_FILM_OUT = "输出文件名，不带扩展名，落在 /sdcard/Reticle/film/；只收文件名，不收路径；不给就按时间自动起名；preview=1 时只决定 PNG 落在同一目录，不写 mp4；要给用户留成品，用 file 的 save";
     public static volatile String TL_FILM_AUDIO = "是否合成音轨，1 有 0 无";
     public static volatile String TL_FILM_STILLS = "抽帧时间点，秒，逗号分隔，最多 15 个，例如 0,1.5,3；自查给 2 到 3 张就够，每张几百 KB 会占上下文";
     public static volatile String TL_FILM_CANVAS = "页面用 canvas 2D 画图时给 1（软件层，否则逐帧内容不更新）；纯 DOM 与 SVG 不用开";
@@ -659,8 +659,8 @@ public class Words {
     public static volatile String RP_FILM_C_ASPECT = "页面尺寸 %d×%d 的短边只有 %d 像素，编码器认不了。高度要到 128 以上，宽度也没有更小的档，把短边提到 128 再试。";
     public static volatile String RP_FILM_C_FAIL = "出片失败，日志见 %s";
     public static volatile String RP_FILM_TAIL = "%s（末 %d 行）";
-    public static volatile String RP_FILM_NO_SRC = "没给 src：先把整页写成 .html 文件，再用 src 给路径；只给文件名就读运行目录下的 src/。";
-    public static volatile String RP_FILM_HTML_GONE = "html 参数已废：页面源码改成写文件，src 给路径（只给文件名就读运行目录下的 src/）。";
+    public static volatile String RP_FILM_NO_SRC = "没给 src：先把整页写成 .html 文件，再用 src 给路径；只给文件名就读 /sdcard/Reticle/src/。";
+    public static volatile String RP_FILM_HTML_GONE = "html 参数已废：页面源码改成写文件，src 给路径（只给文件名就读 /sdcard/Reticle/src/）。";
     public static volatile String RP_FILM_SRC_BAD = "读不到源码：%s（%s）。把整页写成一个 .html 再调，或换 src 路径。";
     public static volatile String RP_FILM_SRC_READ = "源码：%s（%s，改于 %s）";
     public static volatile String RP_FILM_SRC_GONE = "这单的源码文件已经不在了";
@@ -1495,7 +1495,7 @@ public class Words {
     /** 工程目录＝写进 build 描述（陌生 AI 不必翻现场就知道往哪儿放手写工程）。 */
     public static volatile String TL_BUILD_WHERE = "构建目录默认 /sdcard/Reticle/工程，也可在 /sdcard/Reticle/build.conf 写 PROJECT_DIR 指走";
     /** help 不带参数时先说的话（面向陌生用户：这机器怎么用、要干嘛先看哪）。 */
-    public static volatile String HP_NOTE_LINE = "· 每个工具都有 note 参数，可省：写了就显示在通知里，用用户对话的语言写短；不写则显示工具名与动作。用户可在高级页关掉。\n";
+    public static volatile String HP_NOTE_LINE = "· 每个工具都有 note 参数，可省：写了就显示在通知里，用用户对话的语言写短；不写则显示工具名与动作，工具返回里也会补一句提醒。用户可在高级页关掉。\n";
     public static volatile String HP_FIRST = "你该先知道的几件事：\n"
         + "· 你在一台真手机上：tap／swipe／input 都是真动手。动手前先用 ui（控件树）或 ocr（认字）看清屏幕，别盲点。\n"
         + "· 坐标一律 0~1 比例（正中＝0.5,0.5）；按文字找东西优先用 tap_text。\n"
@@ -1650,6 +1650,8 @@ public class Words {
     public static volatile String CF_FOLD_SUB_PILL = "显示开关、让位名单";
     public static volatile String PILL_PREVIEW = "实况胶囊 · 预览";
     public static volatile String PILL_NOTE_TOO_LONG = "⚠ Note 参数填写过长！下一次请注意控制";
+    /** 12-15：开着 note 却没填，工具返回里补这一句（和上面那条过长警告同一路）。 */
+    public static volatile String RP_NOTE_MISSING = "⚠ 这次没填 note：每个调用都该跟一句，用用户对话的语言说明这一步在干什么，不超过 20 字。";
     public static volatile String PILL_RUN_FILM = "渲染中 %1$d秒 %2$d%%";
     public static volatile String PILL_RUN_DL = "下载中 %1$d秒 %2$d%%";
     public static volatile String PILL_RUN_PLAIN = "%1$s %2$d秒";
@@ -1687,7 +1689,7 @@ public class Words {
     public static volatile String TD_GRADLE = "构建机器：装好就能编任何 Gradle 工程\n· 不带参数：查。就位返回运行时位置、两档版本、AI 手册路径；缺件返回缺哪几件、共多少 MB\n· doc=1：返回完整手册全文，不需要环境就位；换版本、换 platform、踩坑全在里面\n· download=1：缺件就开始下，立刻返回源与计划；再调一次返回进度、速度、预计剩余\n· dir 换料仓位置（默认 /sdcard/工作目录/构建/料仓）\n· 部署完铺四样：bin/run 起构建、bin/run.worker 真跑、bin/st 看状态、README.md 手册\n· 料仓里的件可整个替换，能跑就算数；自己下的料扔 .inbox，按字节数与 sha256 认领\n例子：{}｜{\"doc\":1}｜{\"download\":1}｜{\"dir\":\"/sdcard/我的仓\"}";
     public static volatile String TD_INSTALL = "装 APK\n· apk 给完整路径；dir 给工程目录，自动找最新产物\n· 大概率拉起系统安装页，需要用户点「授权本次安装」\n· 装没装上看 lastUpdateTime，不看截图；装机超时不等于失败\n例子：{\"apk\":\"/sdcard/Download/a.apk\"}｜{\"dir\":\"/sdcard/ReticleExp/工程\"}";
     public static volatile String TD_CHAIN = "装构建环境\n· install 装料（后台跑）｜status 看进度，默认这个\n· name 选件：jdk／syslib／gradle／plat／bt／ptools／basic\n· 只认登记过 sha256 的件，没登记的一律不装\n· 工程依赖的 jar 与 aar 不归它，走工程自己的仓\n例子：{\"action\":\"status\"}｜{\"action\":\"install\",\"name\":\"basic\"}";
-    public static volatile String TD_FILM = "出片与预览的故障排查\n· 出片窗口被系统回收：把 Reticle 拉到前台，点功能页的「渲染窗口不在，点这里预热」胶囊；开着高级页「进入应用时自动预热」时，进一次 App 就会自己建\n· 第二帧起画面不动：页面用 canvas 2D 却没给 canvas=1\n· 抽帧是黑的或几张一模一样：工具会自己发现并提示；页面用 canvas 2D 就要给 canvas=1，或 renderAt(t) 里用了 rAF、Date.now()、未播种随机\n· 最后一帧是 (frames-1)/fps，不是 duration；按 t/duration 算进度，结尾会差一帧\n· 音轨比片长长会把成片拉长，PCM 按 duration 裁\n· 同名 out 会覆盖，返回里提一句「已覆盖」\n· 页面引不了本地图：file:// 子资源被 WebView 拦，只能 base64 或 https\n· 出片与预览期间 see、shot 截不到，虚拟屏不在物理屏上\n· 高度低于 121~128 编码器不认；估时超 90 秒立刻受理、在后台继续渲，不到 90 秒的最多同步等 50 秒，还没出完也回单号，用 id 查；这期间再投新单会被拒，先用 id 看或 stop=1 停；剩下的门是四小时估时\n· 熄屏能出片但慢约三倍\n· 失败现场在 <out>.log 与 <out>.diag；页面 console 报错与未捕获异常也落 <out>.log，行首 js:，最多 40 条\n· 停单不是瞬时：编码器还有缓冲，会多渲十几帧；停下来的片子只含已渲那一段\n· <out>.state 每 30 帧写一次，进程被杀留下的是裸 h264，播放器打不开，不能续渲\n· id 查单、recent 列最近单：状态一律读 <out>.state，不占写锁\n· 估时按像素与 fps 粗算，不是保证；门只挡四小时以上，4K 再叠 motion 能到小时级\n· 源码改一处就用 shell 改文件，别每次重发整页；src 只给文件名时读运行目录下的 src/";
+    public static volatile String TD_FILM = "出片与预览的故障排查\n· 出片窗口被系统回收：把 Reticle 拉到前台，点功能页的「渲染窗口不在，点这里预热」胶囊；开着高级页「进入应用时自动预热」时，进一次 App 就会自己建\n· 第二帧起画面不动：页面用 canvas 2D 却没给 canvas=1\n· 抽帧是黑的或几张一模一样：工具会自己发现并提示；页面用 canvas 2D 就要给 canvas=1，或 renderAt(t) 里用了 rAF、Date.now()、未播种随机\n· 最后一帧是 (frames-1)/fps，不是 duration；按 t/duration 算进度，结尾会差一帧\n· 音轨比片长长会把成片拉长，PCM 按 duration 裁\n· 同名 out 会覆盖，返回里提一句「已覆盖」\n· 页面引不了本地图：file:// 子资源被 WebView 拦，只能 base64 或 https\n· 出片与预览期间 see、shot 截不到，虚拟屏不在物理屏上\n· 高度低于 121~128 编码器不认；估时超 90 秒立刻受理、在后台继续渲，不到 90 秒的最多同步等 50 秒，还没出完也回单号，用 id 查；这期间再投新单会被拒，先用 id 看或 stop=1 停；剩下的门是四小时估时\n· 熄屏能出片但慢约三倍\n· 失败现场在 <out>.log 与 <out>.diag；页面 console 报错与未捕获异常也落 <out>.log，行首 js:，最多 40 条\n· 停单不是瞬时：编码器还有缓冲，会多渲十几帧；停下来的片子只含已渲那一段\n· <out>.state 每 30 帧写一次，进程被杀留下的是裸 h264，播放器打不开，不能续渲\n· id 查单、recent 列最近单：状态一律读 <out>.state，不占写锁\n· 估时按像素与 fps 粗算，不是保证；门只挡四小时以上，4K 再叠 motion 能到小时级\n· 源码改一处就用 shell 改文件，别每次重发整页；src 只给文件名时读 /sdcard/Reticle/src/";
     public static volatile String TD_RENDER = "出图出文档的故障排查\n· png 走虚拟屏：起窗口那约 200 ms 里 see 与 shot 截不到渲染页\n· 第一次调用（或实例被回收后）会闪一下，之后复用热实例不闪\n· App 在后台：自起被拦就改走 shell；两条都不成才报窗口没起来——把 Reticle 拉到前台，或改用 format=pdf（离屏不出窗）\n· html 里引本地图不显示（file:// 子资源被 WebView 拦），要带图走 md 的 ![]() 或 base64\n· crop=auto 只对纯色背景稳；poster 在 scale 2 可能溢出\n· 同名 out 直接覆盖，不吭声";
 
     public static volatile String RP_SHEET_BADACT = "！action 只认 info read query export preview find，收到的是 %s";
@@ -2252,8 +2254,8 @@ public class Words {
     public static volatile String MA_NOTE_T = "note 参数";
     public static volatile String MA_NOTE_SUB = "每次调用都附一句说明";
     public static volatile String MA_NOTE_SW_T = "要求 AI 写 note";
-    public static volatile String MA_NOTE_SW_D = "开＝每个工具的参数表里都有 note 且必填；关＝不出现，省一点常驻上下文。";
-    public static volatile String MA_NOTE_LEAD = "note 是跟着每次工具调用的那一句说明。开着时每个工具都有它且必填，描述要求用你对话的语言写——通知栏里显示的就是这一句，比自动摘要准。\n关掉后参数表里没有 note，AI 不用写，通知退回按参数自动生成的摘要。\n改完立刻生效，AI 下一次取工具列表就看到，不用重启服务。会话进行中尽量别来回拨：工具面一变，客户端那边的上下文缓存会整段作废。";
+    public static volatile String MA_NOTE_SW_D = "开＝每个工具的参数表里都有 note，AI 该填；关＝不出现，省一点常驻上下文。填不填取决于 AI，忽略时返回里会提醒一句。";
+    public static volatile String MA_NOTE_LEAD = "note 是跟着每次工具调用的那一句说明。开着时每个工具的参数表里都有它，要求用你对话的语言写——通知栏里显示的就是这一句，比自动摘要准；漏填时工具返回里会补一句提醒。\n关掉后参数表里没有 note，AI 不用写，通知退回按参数自动生成的摘要。\n改完立刻生效，AI 下一次取工具列表就看到，不用重启服务。会话进行中尽量别来回拨：工具面一变，客户端那边的上下文缓存会整段作废。\n免责一句：填不填最终还是看 AI，它要是忽略掉，这边没有强制手段，只能在返回里提醒一句。";
     public static volatile String MA_NOTE_EG = "例：note＝「查一下相册里有几张图」。";
     // ═══════════ 产物目录（12-09）═══════════
     // 落点固定：film 与 render 各自一个子目录，out 只收文件名。
