@@ -1623,6 +1623,8 @@ public class Words {
     public static volatile String UPD_COPY_OK = "已复制，粘到浏览器就能下";
     public static volatile String UPD_COPY_FAIL = "没复制上，再点一次";
     public static volatile String UPD_COPY_NONE = "现在还没有下载地址";
+    public static volatile String UPD_BODY_SKIP_FMT = "你落后 %d 个版本，这里只列最近 %d 个，完整公告见 Releases 页。";
+    public static volatile String UPD_BODY_NO_TEXT = "（这一版没有写说明）";
     public static volatile String UPD_INAPP_WARN = "不建议走应用内下载，如若速度很慢或无法下载，请复制链接自行前往 GitHub";
     public static volatile String UPD_MSG_DL_WAIT = "正在下载，先等它下完";
     // 配置页折叠块（母标题右侧的状态小字）

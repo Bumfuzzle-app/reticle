@@ -1391,6 +1391,8 @@ final class WordsLang {
         Words.UPD_COPY_OK = "已复制，粘到浏览器就能下";
         Words.UPD_COPY_FAIL = "没复制上，再点一次";
         Words.UPD_COPY_NONE = "现在还没有下载地址";
+        Words.UPD_BODY_SKIP_FMT = "你落后 %d 个版本，这里只列最近 %d 个，完整公告见 Releases 页。";
+        Words.UPD_BODY_NO_TEXT = "（这一版没有写说明）";
         Words.UPD_INAPP_WARN = "不建议走应用内下载，如若速度很慢或无法下载，请复制链接自行前往 GitHub";
         Words.UPD_MSG_DL_WAIT = "正在下载，先等它下完";
         Words.CF_FOLD_WD = "无障碍与自启";
@@ -3550,6 +3552,8 @@ final class WordsLang {
         Words.UPD_COPY_OK = "Copied, paste it into a browser to download";
         Words.UPD_COPY_FAIL = "Copy failed, tap again";
         Words.UPD_COPY_NONE = "There is no download link yet";
+        Words.UPD_BODY_SKIP_FMT = "You are %d versions behind; only the latest %d are shown. See the Releases page for the full log.";
+        Words.UPD_BODY_NO_TEXT = "(no notes for this version)";
         Words.UPD_INAPP_WARN = "In-app downloads are not recommended; if it is slow or fails, copy the link and go to GitHub yourself";
         Words.UPD_MSG_DL_WAIT = "A download is running, let it finish first";
         Words.CF_FOLD_WD = "Accessibility and autostart";

@@ -51,7 +51,9 @@ public class UpdateCheck {
     static final long GAP_MS = 10L * 60L * 1000L;          // 84 号单：10 分钟节流
     static final int TIMEOUT = 10000;                      // 连接／读取各 10 秒
     static final int RETRY = 2;                            // 84 号单：失败自动重试 2 次（总试 3 趟）
-    static final int BODY_MAX = 2000;                      // 公告截断（字）
+    static final int BODY_MAX = 6000;                      // 公告截断（字）——12-15 从 2000 提到 6000，聚合多版要放得下
+    static final int MAX_RELEASES = 8;                     // 12-15：落后多版时最多列几条公告
+    static final String LIST_API = "https://api.github.com/repos/Bumfuzzle-app/reticle/releases?per_page=30";
 
     // ───────────────────────── 开关与设置 ─────────────────────────
 
@@ -310,7 +312,9 @@ public class UpdateCheck {
         HttpURLConnection conn = null;
         try {
             String ep = endpoint(c);
-            URL u = new URL(ep);
+            // 12-15：官方源改拉列表，好把落后几个版本的公告一起带上；自定义源原样用
+            String target = DEFAULT_API.equals(ep) ? LIST_API : ep;
+            URL u = new URL(target);
             conn = (HttpURLConnection) u.openConnection();
             conn.setConnectTimeout(TIMEOUT);
             conn.setReadTimeout(TIMEOUT);
@@ -321,39 +325,88 @@ public class UpdateCheck {
             conn.setRequestProperty("Accept-Encoding", "identity");
             int code = conn.getResponseCode();
             if (code != 200) { inf.err = "HTTP " + code; return inf; }
-            String body = readAll(conn.getInputStream(), 262144);
-            JSONObject o = new JSONObject(body);
-            inf.tag = o.optString("tag_name", "");
-            inf.body = o.optString("body", "");       // 84 号单：更新公告
-            JSONArray as = o.optJSONArray("assets");
-            String bestName = "", bestUrl = "", bestDigest = "";
-            long bestSize = 0L;
-            if (as != null) {
-                for (int i = 0; i < as.length(); i++) {
-                    JSONObject a = as.optJSONObject(i);
-                    if (a == null) continue;
-                    String nm = a.optString("name", "");
-                    String ur = a.optString("browser_download_url", "");
-                    if (nm.length() == 0 || ur.length() == 0) continue;
-                    if (!nm.toLowerCase(Locale.ROOT).endsWith(".apk")) continue;
-                    bestName = nm; bestUrl = ur;
-                    bestDigest = a.optString("digest", "");
-                    bestSize = a.optLong("size", 0L);
-                    break;
-                }
-            }
-            inf.assetName = bestName; inf.url = bestUrl; inf.digest = bestDigest; inf.size = bestSize;
-            int[] remote = parseVer(inf.tag);
-            int[] local = parseVer(localVer(c));
-            if (remote == null) { inf.err = "tag 解析不出数字（" + inf.tag + "）"; return inf; }
-            inf.newer = cmp(remote, local) > 0;
-            if (inf.newer && bestUrl.length() == 0) { inf.err = "有新版但没有 apk 资产"; inf.newer = false; }
+            String txt = readAll(conn.getInputStream(), 262144);
+            String head = txt.trim();
+            if (head.startsWith("[")) inf = fromList(new JSONArray(head), localVer(c));
+            else inf = fromOne(new JSONObject(head), localVer(c));
         } catch (Throwable t) {
             String m = t.getClass().getSimpleName() + (t.getMessage() == null ? "" : (": " + t.getMessage()));
             inf.err = m.length() > 90 ? m.substring(0, 90) : m;
         } finally {
             try { if (conn != null) conn.disconnect(); } catch (Throwable t) { }
         }
+        return inf;
+    }
+
+    /** 一条 Release → Info。列表模式下也用它取最新那条的版本号与资产。 */
+    static Info fromOne(JSONObject o, String local) {
+        Info inf = new Info();
+        if (o == null) { inf.err = "空 Release"; return inf; }
+        inf.tag = o.optString("tag_name", "");
+        inf.body = o.optString("body", "");
+        JSONArray as = o.optJSONArray("assets");
+        String bestName = "", bestUrl = "", bestDigest = "";
+        long bestSize = 0L;
+        if (as != null) {
+            for (int i = 0; i < as.length(); i++) {
+                JSONObject a = as.optJSONObject(i);
+                if (a == null) continue;
+                String nm = a.optString("name", "");
+                String ur = a.optString("browser_download_url", "");
+                if (nm.length() == 0 || ur.length() == 0) continue;
+                if (!nm.toLowerCase(Locale.ROOT).endsWith(".apk")) continue;
+                bestName = nm; bestUrl = ur;
+                bestDigest = a.optString("digest", "");
+                bestSize = a.optLong("size", 0L);
+                break;
+            }
+        }
+        inf.assetName = bestName; inf.url = bestUrl; inf.digest = bestDigest; inf.size = bestSize;
+        int[] remote = parseVer(inf.tag);
+        int[] lv = parseVer(local);
+        if (remote == null) { inf.err = "tag 解析不出数字（" + inf.tag + "）"; return inf; }
+        inf.newer = (lv != null) && cmp(remote, lv) > 0;
+        if (inf.newer && bestUrl.length() == 0) { inf.err = "有新版但没有 apk 资产"; inf.newer = false; }
+        return inf;
+    }
+
+    /** 列表模式：把「比本机新」的各版说明按版本从旧到新拼起来，最多 MAX_RELEASES 条。 */
+    static Info fromList(JSONArray arr, String local) {
+        int[] lv = parseVer(local);
+        JSONObject latest = null;
+        final java.util.ArrayList<JSONObject> picked = new java.util.ArrayList<JSONObject>();
+        for (int i = 0; i < arr.length(); i++) {
+            JSONObject o = arr.optJSONObject(i);
+            if (o == null || o.optBoolean("draft", false)) continue;
+            if (latest == null) latest = o;
+            if (lv == null) continue;
+            int[] rv = parseVer(o.optString("tag_name", ""));
+            if (rv == null || cmp(rv, lv) <= 0) continue;
+            picked.add(o);
+        }
+        if (latest == null) { Info x = new Info(); x.err = "列表为空"; return x; }
+        java.util.Collections.sort(picked, new java.util.Comparator<JSONObject>() {
+            public int compare(JSONObject a, JSONObject b) {
+                int[] x = parseVer(a.optString("tag_name", ""));
+                int[] y = parseVer(b.optString("tag_name", ""));
+                if (x == null || y == null) return 0;
+                return cmp(x, y);
+            }
+        });
+        Info inf = fromOne(latest, local);
+        int n = picked.size();
+        if (n == 0) { inf.body = ""; return inf; }
+        int from = n > MAX_RELEASES ? n - MAX_RELEASES : 0;
+        StringBuilder sb = new StringBuilder();
+        if (n > MAX_RELEASES)
+            sb.append(String.format(Locale.ROOT, Words.UPD_BODY_SKIP_FMT, n, MAX_RELEASES)).append("\n\n");
+        for (int i = from; i < n; i++) {
+            JSONObject o = picked.get(i);
+            sb.append(o.optString("tag_name", "")).append('\n');
+            String b = o.optString("body", "").trim();
+            sb.append(b.length() == 0 ? Words.UPD_BODY_NO_TEXT : b).append("\n\n");
+        }
+        inf.body = sb.toString().trim();
         return inf;
     }
 
