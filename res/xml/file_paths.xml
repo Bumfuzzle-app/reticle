@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- 79 号单：只把「更新包下载目录」开给系统安装器，别的目录一个都不开 -->
-<paths xmlns:android="http://schemas.android.com/apk/res/android">
-    <external-path name="dl" path="Reticle/dl/"/>
-    <external-files-path name="appdl" path="dl/"/>
-    <external-path name="runexp" path="ReticleExp/dl/"/>
-    <external-path name="runb" path="ReticleB/dl/"/>
-</paths>
