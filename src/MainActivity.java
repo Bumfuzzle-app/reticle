@@ -88,9 +88,6 @@ public class MainActivity extends AppCompatActivity {
     static final String K_BLACK = "black_night";  // 极夜（纯黑）
     static final String Q = Character.toString((char) 34);
 
-    /** ★138：岛包包名（伪装成地图的本地自用包，原子岛等功能只对它成立）。三包同源码，出包只换包名。 */
-    static final String PKG_ISLAND = "com.google.android.apps.maps";
-
     FrameLayout root;                             // 29 号单：页面根＝玻璃条的背景采样源
     FrameLayout contentCol;                       // 内容宿主（顶部偏移到判定线，过线硬截断）
     NavBarView navBar;                             // 12-03 重做：底部导航（整页 Compose，内容走 layer 采样）
@@ -279,7 +276,6 @@ public class MainActivity extends AppCompatActivity {
                 case 2: McpServer.start(this); break;                         // 本地 MCP：建 socket、起 serve 线程
                 case 3: A11yWatchdog.start(this); break;
                 case 4: MemGuard.start(this); break;
-                case 5: Notifier.resumeIsland(this); break;
                 case 6: restoreA11yOnOpen(); break;                           // 86.6：在册没接上时写回一次（内部线程）
                 case 7:
                     if (android.os.Build.VERSION.SDK_INT >= 33 &&
@@ -1562,7 +1558,6 @@ public class MainActivity extends AppCompatActivity {
             java.util.ArrayList<CBlock> bs = new java.util.ArrayList<CBlock>();
             bs.add(bkGuide());
             bs.add(bkConn());
-            if (isIsland()) bs.add(bkLive());
             bs.add(bkNotic());
             bs.add(bkToken());
             bs.add(bkMascot());
@@ -1586,10 +1581,6 @@ public class MainActivity extends AppCompatActivity {
     }
     static CItem cSw(String id, String t, String d, boolean on) {
         CItem i = new CItem(); i.kind = CItem.SW; i.id = id; i.t = t; i.d = d; i.on = on; return i;
-    }
-    /** 灰着的开关：点整行给一句提示（岛块工具不足两个时） */
-    static CItem cSwOff(String id, String t, String d, boolean on) {
-        CItem i = cSw(id, t, d, on); i.en = false; return i;
     }
     static CItem cBtn(String id, String t, String d) {
         CItem i = new CItem(); i.kind = CItem.BTN; i.id = id; i.t = t; i.d = d; return i;
@@ -1619,10 +1610,6 @@ public class MainActivity extends AppCompatActivity {
     }
     static CBlock cFoldSw(String key, String t, String sub, boolean on, CItem[] its, CBlock... kids) {
         CBlock b = new CBlock(); b.kind = CBlock.FOLDSW; b.key = key; b.t = t; b.sub = sub; b.on = on;
-        b.items = its == null ? NO_ITEMS : its; b.kids = kids.length == 0 ? NO_BLOCKS : kids; return b;
-    }
-    static CBlock cGroup(boolean dim, CItem[] its, CBlock... kids) {
-        CBlock b = new CBlock(); b.kind = CBlock.GROUP; b.dim = dim;
         b.items = its == null ? NO_ITEMS : its; b.kids = kids.length == 0 ? NO_BLOCKS : kids; return b;
     }
     static final CBlock[] NO_BLOCKS = new CBlock[0];
@@ -1665,47 +1652,15 @@ public class MainActivity extends AppCompatActivity {
                         cVal(Words.CF_ADDR_HNAME + McpServer.getHeaderName(this))));
     }
 
+    /** 91 号单（12-14）：这一块从「小形象」换成「实况胶囊」，旧的形象／气泡／白条参数一并收进代码，不再上界面。 */
     CBlock bkMascot() {
-        final boolean min = Mascot.minimal(this);
+        boolean on = Pill.isOn(this);
         java.util.ArrayList<CItem> v = new java.util.ArrayList<CItem>();
-        v.add(cSw("ms_on", Words.CF_SW_MASCOT_T, Words.CF_SW_MASCOT_D, Mascot.isOn(this)));
-        v.add(cSw("ms_min", Words.CF_SW_MINIMAL_T, Words.CF_SW_MINIMAL_D, min));
-        if (!min) {
-            v.add(cLine("ms_img", Words.CF_ITEM_MASCOT_IMG, Words.CF_ITEM_MASCOT_IMG_D));
-            v.add(cSl("ms_alpha", Words.CF_MASCOT_ALPHA_T, Words.CF_MASCOT_ALPHA_D,
-                    20, 100, 5, Math.round(Mascot.alpha(this) * 100), "%"));
-            v.add(cLine("ms_pos", Words.CF_MASCOT_POS_T, posDescText()));
-            v.add(cLine("ms_hide", Words.CF_HIDE_T, hideDescText()));
-            v.add(cSw("ms_vert", Words.CF_SW_MASCOT_VERT_T, Words.CF_SW_MASCOT_VERT_D, Mascot.vertPref(this)));
-            v.add(cSw("ms_mirror", Words.CF_SW_MASCOT_MIRROR_T, Words.CF_SW_MASCOT_MIRROR_D, Mascot.mirror(this)));
-        }
+        v.add(cSw("ms_on", Words.CF_SW_PILL_T, Words.CF_SW_PILL_D, on));
+        v.add(cSw("ms_lock", Words.CF_SW_PILL_LOCK_T, Words.CF_SW_PILL_LOCK_D, Pill.lockOn(this)));
         v.add(cLine("ms_pkgs", Words.CF_HIDE_PKGS_T, hidePkgsDescText()));
-        v.add(cNote(Words.CF_MOT_HEAD));
-        v.add(cSw("mot_en", Words.CF_MOT_T, Words.CF_MOT_D, Morph.enabled(this)));
-        v.add(cPk("mot_feel", Words.CF_FEEL_T, feelDescText(), Morph.PRESET_NAMES, Morph.preset(this)));
-        v.add(cPk("mot_curve", Words.CF_CURVE_T, curveDescText(), CURVE_LABELS, curveSel()));
-        v.add(cSl("mot_dur", Words.CF_MOT_DUR_T, Words.CF_MOT_DUR_D,
-                150, 900, 10, Morph.dur(this), " ms"));
-        v.add(cSl("mot_maxw", Words.CF_MOT_MAXW_T, Words.CF_MOT_MAXW_D,
-                100, 260, 5, Morph.maxWdp(this), " dp"));
-        v.add(cSl("mot_maxh", Words.CF_MOT_MAXH_T, Words.CF_MOT_MAXH_D,
-                40, 140, 2, Morph.maxHdp(this), " dp"));
-        v.add(cNote(Words.CF_BAR_HEAD));
-        v.add(cSl("bar_thick", Words.CF_BAR_THICK_T, Words.CF_BAR_THICK_D,
-                3, 16, 1, Morph.barThickDp(this), " dp"));
-        v.add(cSl("bar_len", Words.CF_BAR_LEN_T, Words.CF_BAR_LEN_D,
-                40, 96, 2, Morph.barLenDp(this), " dp"));
-        v.add(cSl("bar_r", Words.CF_BAR_R_T, Words.CF_BAR_R_D,
-                0, 24, 1, Morph.barRadiusDp(this), " dp"));
-        v.add(cSl("bar_a", Words.CF_BAR_A_T, Words.CF_BAR_A_D,
-                20, 100, 5, Morph.barAlpha(this), "%"));
-        v.add(cSl("bub_a", Words.CF_BUB_A_T, Words.CF_BUB_A_D,
-                20, 100, 5, Morph.bubAlpha(this), "%"));
-        v.add(cBtn("mot_def", Words.CF_MOT_DEF_T, Words.CF_MOT_DEF_D));
-        v.add(cBtn("mot_play", Words.CF_MOT_PLAY_T, Words.CF_MOT_PLAY_D));
-        CBlock b = cFold("mascot", Words.CF_SEC_MASCOT, min ? Words.CF_FOLD_ON : Words.CF_FOLD_OFF, min,
-                Words.CF_FOLD_SUB_MASCOT, v.toArray(new CItem[0]));
-        return b;
+        return cFold("mascot", Words.CF_SEC_PILL, on ? Words.CF_FOLD_ON : Words.CF_FOLD_OFF, on,
+                Words.CF_FOLD_SUB_PILL, v.toArray(new CItem[0]));
     }
 
     CBlock bkWd() {
@@ -1780,91 +1735,6 @@ public class MainActivity extends AppCompatActivity {
                 cNote(Words.CF_FONT_LEAD),
                 cBtn("font_lib", Words.CF_LIB_OPEN, Words.CF_LIB_OPEN_D));
     }
-    /** 岛包专属：安卓实况通知（只在白名单包名成立，主包与副包不显示） */
-    CBlock bkLive() {
-        final boolean keep = Notifier.keepIdle(this);
-        final boolean live = Notifier.liveEnabled(this);
-        // 两级闸：总开关关＝下面全灰；总开关开着但「空闲后不继续展示」＝除这一行本身外全灰。
-        // 原来只有后者、且只罩子分组，所以「空闲后是否继续展示」和「最后一条持续时间」永远亮着。
-        final boolean allButKeep = !live;
-        final boolean rest = !live || !keep;
-        final int tools = Notifier.toolCount(this);
-        final String tick = String.format(java.util.Locale.ROOT, Words.CF_LIVE_SEC_FMT,
-                Notifier.tickMs(this) / 1000f);
-
-        java.util.ArrayList<CItem> g = new java.util.ArrayList<CItem>();
-        g.add(cSw("lv_black", Words.LV_BLACK_T, Words.LV_BLACK_D, Notifier.blackIdle(this)));
-        g.add(cLine("lv_idle", Words.LV_IDLE_T, Notifier.idleSec(this) + Words.LV_SEC_UNIT));
-        if (tools >= 2) {
-            g.add(cLine("lv_rot", Words.LV_ROT_T, Notifier.rotSec(this) + Words.LV_SEC_UNIT));
-            g.add(cSw("lv_rand", Words.LV_RAND_T, Words.LV_RAND_D, Notifier.rotRand(this)));
-        } else {
-            g.add(cLine("lv_rot", Words.LV_ROT_T, Words.LV_NEED2));
-            g.add(cSwOff("lv_rand", Words.LV_RAND_T, Words.LV_NEED2, Notifier.rotRand(this)));
-        }
-
-        CItem keepRow = cSw("lv_keep", Words.LV_KEEP_T, Words.LV_KEEP_D, keep);
-        keepRow.dim = allButKeep;
-        CItem lastRow = cLine("lv_last", Words.LV_LAST_T, Notifier.lastSec(this) + Words.LV_SEC_UNIT);
-        lastRow.dim = rest;
-        CBlock out = cFoldSw("live", Words.LV_SEC_TITLE, Words.LV_SEC_SUB, live,
-                new CItem[]{
-                        cNote(Words.LV_LEAD),
-                        keepRow,
-                        lastRow
-                },
-                cGroup(rest, g.toArray(new CItem[0]),
-                        cFoldSw("lv_cpu", Words.LV_CPU_T,
-                                Notifier.cpuOn(this) ? Words.LV_ON : Words.LV_OFF, Notifier.cpuOn(this),
-                                new CItem[]{ cNote(Words.LV_CPU_D), cLine("lv_tick", Words.LV_TICK_T, tick) }),
-                        cFoldSw("lv_ctemp", Words.LV_CTEMP_T,
-                                Notifier.ctempOn(this) ? Words.LV_ON : Words.LV_OFF, Notifier.ctempOn(this),
-                                new CItem[]{ cNote(Words.LV_CTEMP_D), cLine("lv_tick", Words.LV_TICK_T, tick) }),
-                        cFoldSw("lv_gpu", Words.LV_GPU_T,
-                                Notifier.gpuOn(this) ? Words.LV_ON : Words.LV_OFF, Notifier.gpuOn(this),
-                                new CItem[]{ cNote(Words.LV_GPU_D), cLine("lv_tick", Words.LV_TICK_T, tick) }),
-                        cFoldSw("lv_mem", Words.LV_MEM_T,
-                                Notifier.memOn(this) ? Words.LV_ON : Words.LV_OFF, Notifier.memOn(this),
-                                new CItem[]{ cNote(Words.LV_MEM_D), cLine("lv_tick", Words.LV_TICK_T, tick) }),
-                        cFoldSw("lv_cd", Words.LV_CD_T,
-                                Notifier.cdOn(this) ? Words.LV_ON : Words.LV_OFF, Notifier.cdOn(this),
-                                new CItem[]{
-                                        cNote(Words.LV_CD_D),
-                                        cLine("lv_cd_body", Words.LV_CD_BODY_T, Notifier.cdTexts(this).length() == 0
-                                                ? Words.CF_WIDGET_UNSET : cdDesc()),
-                                        cLine("lv_cd_n", Words.LV_CD_N_T, Notifier.cdN(this) + Words.CF_LIVE_N2),
-                                        cLine("lv_cd_sec", Words.LV_CD_SEC_T,
-                                                Notifier.cdSec(this) + Words.LV_SEC_UNIT)
-                                }),
-                        cFoldSw("lv_power", Words.LV_POWER_T,
-                                Notifier.powerOn(this) ? Words.LV_ON : Words.LV_OFF, Notifier.powerOn(this),
-                                new CItem[]{
-                                        cNote(Words.LV_POWER_D),
-                                        cLine("lv_power_sec", Words.LV_POWER_SEC_T,
-                                                String.format(java.util.Locale.ROOT, Words.CF_LIVE_SEC_FMT,
-                                                        Notifier.powerMs(this) / 1000f))
-                                }),
-                        cFoldSw("lv_text", Words.LV_TEXT_T,
-                                Notifier.textOn(this) ? Words.LV_ON : Words.LV_OFF, Notifier.textOn(this),
-                                new CItem[]{
-                                        cNote(Words.LV_TEXT_D),
-                                        cLine("lv_text_body", Words.LV_TEXT_BODY_T,
-                                                Notifier.widgetTexts(this).length() == 0
-                                                        ? Words.CF_WIDGET_UNSET : textLinesDesc()),
-                                        cLine("lv_text_n", Words.LV_TEXT_N_T,
-                                                Notifier.textN(this) + Words.CF_LIVE_N2),
-                                        cLine("lv_text_sec", Words.LV_TEXT_SEC_T,
-                                                Notifier.textSec(this) + Words.LV_SEC_UNIT),
-                                        tools >= 2
-                                                ? cSw("lv_trand", Words.LV_TEXT_RAND_T, Words.LV_TEXT_RAND_D,
-                                                Notifier.textRand(this))
-                                                : cSwOff("lv_trand", Words.LV_TEXT_RAND_T, Words.LV_TEXT_RAND_D,
-                                                Notifier.textRand(this))
-                                })
-                ));
-        return out;
-    }
-
     // ── 动作分诊：id 是哪一行，what 是哪种动作 ──
     void confFire(String id, int what, int v) {
         if (id == null || id.length() == 0) return;
@@ -1911,57 +1781,6 @@ public class MainActivity extends AppCompatActivity {
             Mascot.morphPlay();
             return;
         }
-        // ── 岛块：数值都走整数输入框，填完重推一遍模型 ──
-        if ("lv_last".equals(id)) {
-            askInt(Words.LV_LAST_T, Words.LV_LAST_D, Notifier.lastSec(this), 1, 3600, new NotifierIntCB() {
-                public void onValue(int x) { Notifier.setLastSec(MainActivity.this, x); }
-            });
-            return;
-        }
-        if ("lv_idle".equals(id)) {
-            askInt(Words.LV_IDLE_T, Words.LV_IDLE_D, Notifier.idleSec(this), 1, 600, new NotifierIntCB() {
-                public void onValue(int x) { Notifier.setIdleSec(MainActivity.this, x); }
-            });
-            return;
-        }
-        if ("lv_rot".equals(id)) {
-            if (Notifier.toolCount(this) < 2) { toast(Words.LV_NEED2); return; }
-            askInt(Words.LV_ROT_T, Words.LV_ROT_D, Notifier.rotSec(this), 5, 600, new NotifierIntCB() {
-                public void onValue(int x) { Notifier.setRotSec(MainActivity.this, x); }
-            });
-            return;
-        }
-        if ("lv_tick".equals(id)) { askTickSec(); return; }
-        if ("lv_cd_body".equals(id)) { askCdTexts(); return; }
-        if ("lv_cd_n".equals(id)) {
-            askInt(Words.LV_CD_N_T, Words.LV_CD_N_D, Notifier.cdN(this), 1, 20, new NotifierIntCB() {
-                public void onValue(int x) { Notifier.setCdN(MainActivity.this, x); }
-            });
-            return;
-        }
-        if ("lv_cd_sec".equals(id)) {
-            askInt(Words.LV_CD_SEC_T, Words.LV_CD_SEC_D, Notifier.cdSec(this), 1, 600, new NotifierIntCB() {
-                public void onValue(int x) { Notifier.setCdSec(MainActivity.this, x); }
-            });
-            return;
-        }
-        if ("lv_power_sec".equals(id)) { askPowerSec(); return; }
-        if ("lv_text_body".equals(id)) { askWidgetTexts(); return; }
-        if ("lv_text_n".equals(id)) {
-            askInt(Words.LV_TEXT_N_T, Words.LV_TEXT_N_D, Notifier.textN(this), 1, 20, new NotifierIntCB() {
-                public void onValue(int x) { Notifier.setTextN(MainActivity.this, x); }
-            });
-            return;
-        }
-        if ("lv_text_sec".equals(id)) {
-            askInt(Words.LV_TEXT_SEC_T, Words.LV_TEXT_SEC_D, Notifier.textSec(this), 1, 600, new NotifierIntCB() {
-                public void onValue(int x) { Notifier.setTextSec(MainActivity.this, x); }
-            });
-            return;
-        }
-        if ("lv_rand".equals(id) || "lv_trand".equals(id)) {
-            if (Notifier.toolCount(this) < 2) toast(Words.LV_NEED2);
-        }
     }
 
     void confSw(String id, boolean v) {
@@ -1979,8 +1798,15 @@ public class MainActivity extends AppCompatActivity {
             confFlash(v ? Words.CF_MSG_WDN_ON : Words.CF_MSG_WDN_OFF);
             return;
         } else if ("ms_on".equals(id)) {
-            Mascot.setOn(this, v);
-            toast(v ? Words.CF_MSG_MASCOT_ON : Words.CF_MSG_MASCOT_OFF);
+            Pill.setOn(this, v);
+            toast(v ? Words.CF_MSG_PILL_ON : Words.CF_MSG_PILL_OFF);
+            syncConf();
+            return;
+        } else if ("ms_lock".equals(id)) {
+            Pill.setLockOn(this, v);
+            toast(v ? Words.CF_MSG_PILL_LOCK_ON : Words.CF_MSG_PILL_LOCK_OFF);
+            syncConf();
+            return;
         } else if ("ms_min".equals(id)) {
             Mascot.setMinimal(this, v);
             toast(v ? Words.CF_MSG_MINIMAL_ON : Words.CF_MSG_MINIMAL_OFF);
@@ -2009,31 +1835,6 @@ public class MainActivity extends AppCompatActivity {
         } else if ("upd_on".equals(id)) {
             UpdateCheck.setOn(this, v);
             toast(v ? Words.UPD_MSG_ON : Words.UPD_MSG_OFF);
-        } else if ("live".equals(id)) {
-            Notifier.setLiveEnabled(this, v);
-            toast(v ? Words.LV_SET_ON : Words.LV_SET_OFF);
-        } else if ("lv_keep".equals(id)) {
-            Notifier.setKeepIdle(this, v);
-        } else if ("lv_black".equals(id)) {
-            Notifier.setBlackIdle(this, v);
-        } else if ("lv_rand".equals(id)) {
-            Notifier.setRotRand(this, v);
-        } else if ("lv_cpu".equals(id)) {
-            Notifier.setCpuOn(this, v);
-        } else if ("lv_ctemp".equals(id)) {
-            Notifier.setCtempOn(this, v);
-        } else if ("lv_gpu".equals(id)) {
-            Notifier.setGpuOn(this, v);
-        } else if ("lv_mem".equals(id)) {
-            Notifier.setMemOn(this, v);
-        } else if ("lv_cd".equals(id)) {
-            Notifier.setCdOn(this, v);
-        } else if ("lv_power".equals(id)) {
-            Notifier.setPowerOn(this, v);
-        } else if ("lv_text".equals(id)) {
-            Notifier.setTextOn(this, v);
-        } else if ("lv_trand".equals(id)) {
-            Notifier.setTextRand(this, v);
         }
         syncConf();
     }
@@ -2246,6 +2047,7 @@ public class MainActivity extends AppCompatActivity {
                 for (int i = 0; i < a.length; i++) if (a[i].trim().length() > 0) n++;
             }
         } catch (Throwable t) { }
+        if (n == 0) return Words.CF_HIDE_PKGS_D + "\n" + Words.CF_HIDE_PKGS_DEFAULT;
         return Words.CF_HIDE_PKGS_D + "\n" + String.format(java.util.Locale.ROOT, Words.CF_HIDE_PKGS_COUNT_FMT, n);
     }
 
@@ -2265,60 +2067,6 @@ public class MainActivity extends AppCompatActivity {
             }
         });
     }
-    /** 点一下循环：黑胶囊 → 功耗 → 文字轮播 → 黑胶囊。 */
-    // ★135（2026-10-23）· 小工具新版界面辅助（选项式 + 多段轮播）
-    String widgetModeShort() {
-        int m = Notifier.widgetMode(this);
-        if (m == Notifier.WIDGET_POWER) return Words.CF_WIDGET_MODE_POWER;
-        if (m == Notifier.WIDGET_TEXT) return Words.CF_WIDGET_MODE_TEXT;
-        return Words.CF_WIDGET_MODE_OFF;
-    }
-    void askWidgetTexts() {
-        final android.widget.EditText et = new android.widget.EditText(this);
-        et.setSingleLine(false);
-        et.setMinLines(3);
-        et.setGravity(android.view.Gravity.TOP | android.view.Gravity.START);
-        et.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-        et.setText(Notifier.widgetTexts(this));
-        try { et.setSelection(et.getText().length()); } catch (Throwable t) { }
-        reticleDialog(Words.CF_WIDGET_TEXTS_T, Words.CF_WIDGET_TEXTS_ASK, et, Words.CF_DLG_CANCEL, Words.CF_DLG_OK, new Runnable() {
-            public void run() {
-                String v = et.getText() == null ? "" : et.getText().toString();
-                Notifier.setWidgetTexts(MainActivity.this, v);
-                rebuildConfUi();
-            }
-        });
-    }
-    void askCdTexts() {
-        final android.widget.EditText et = new android.widget.EditText(this);
-        et.setSingleLine(false);
-        et.setMinLines(4);
-        et.setGravity(android.view.Gravity.TOP | android.view.Gravity.START);
-        et.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-        et.setText(Notifier.cdTexts(this));
-        try { et.setSelection(et.getText().length()); } catch (Throwable t) { }
-        reticleDialog(Words.LV_CD_BODY_T, Words.LV_CD_BODY_D, et, Words.CF_DLG_CANCEL, Words.CF_DLG_OK, new Runnable() {
-            public void run() {
-                String v = et.getText() == null ? "" : et.getText().toString();
-                Notifier.setCdTexts(MainActivity.this, v);
-                rebuildConfUi();
-            }
-        });
-    }
-    void askTickSec() {
-        askInt(Words.LV_TICK_T, Words.LV_TICK_D, Notifier.tickMs(this) / 1000, 1, 10, new NotifierIntCB() {
-            public void onValue(int v) { Notifier.setTickMs(MainActivity.this, v * 1000); }
-        });
-    }
-    String cdDesc() {
-        String[] seg = Notifier.cdLines(this);
-        if (seg.length == 0) return Words.CF_WIDGET_UNSET;
-        return String.format(java.util.Locale.ROOT, Words.CF_LIVE_LINE_FMT, seg.length, seg[0]);
-    }
-
-
-
-
     // ───────── 通用组件 ─────────
     interface SwitchCB { void onChanged(boolean v); }
 
@@ -4065,12 +3813,6 @@ public class MainActivity extends AppCompatActivity {
         try { return getPackageName().endsWith(".b"); } catch (Throwable t) { return false; }
     }
 
-    /** ★137／★138（2026-10-23）：是不是「岛包」（包名＝PKG_ISLAND，伪装成地图的本地自用包）。
-     *  原子岛／实况通知／空闲小工具只对它成立；主包与副包一律 false。 */
-    boolean isIsland() {
-        try { return PKG_ISLAND.equals(getPackageName()); } catch (Throwable t) { return false; }
-    }
-
     /** 改更新源（镜像／内网／验收用假源）；留空＝官方。只换检查地址，不换下载地址。 */
     void askUpdApi() {
         final android.widget.EditText et = new android.widget.EditText(this);
@@ -4094,7 +3836,7 @@ public class MainActivity extends AppCompatActivity {
         return String.format(java.util.Locale.ROOT, "%.0f KB", b / 1024.0);
     }
 
-    // ==== ★139（2026-10-23）· 安卓实况通知（界面） ====
+    // ==== 通用整数输入框 ====
 
     interface NotifierIntCB { void onValue(int v); }
 
@@ -4119,34 +3861,6 @@ public class MainActivity extends AppCompatActivity {
                 rebuildConfUi();
             }
         });
-    }
-
-    /** 功耗更新间隔：支持 0.5 秒，存毫秒。 */
-    void askPowerSec() {
-        final android.widget.EditText et = new android.widget.EditText(this);
-        et.setSingleLine(true);
-        et.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
-        et.setText(String.format(java.util.Locale.US, "%.1f", Notifier.powerMs(this) / 1000f));
-        try { et.setSelection(et.getText().length()); } catch (Throwable t) { }
-        reticleDialog(Words.LV_POWER_SEC_T, Words.LV_POWER_SEC_D, et, Words.CF_DLG_CANCEL, Words.CF_DLG_OK, new Runnable() {
-            public void run() {
-                float s = 1f;
-                try { s = Float.parseFloat(et.getText().toString().trim()); } catch (Throwable t) { return; }
-                if (s < 0.5f) s = 0.5f;
-                if (s > 60f) s = 60f;
-                Notifier.setPowerMs(MainActivity.this, Math.round(s * 1000f));
-                rebuildConfUi();
-            }
-        });
-    }
-
-    String textLinesDesc() {
-        try {
-            String[] seg = Notifier.widgetSegs(this);
-            if (seg.length == 0) return Words.CF_WIDGET_UNSET;
-            String first = seg[0].length() > 10 ? seg[0].substring(0, 10) + "…" : seg[0];
-            return String.format(java.util.Locale.ROOT, Words.CF_LIVE_LINE_FMT, seg.length, first);
-        } catch (Throwable t) { return Words.CF_WIDGET_UNSET; }
     }
 
 }

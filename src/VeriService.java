@@ -74,7 +74,7 @@ public class VeriService extends AccessibilityService {
         DisplayMetrics dm = getResources().getDisplayMetrics();
         if (dm != null) { screenW = dm.widthPixels; screenH = dm.heightPixels; }
         if (cbExec == null) cbExec = Executors.newSingleThreadExecutor();
-        try { Mascot.attach(this); } catch (Throwable t) { log("mascot attach fail " + t); }
+        try { Pill.attach(this); } catch (Throwable t) { log("pill attach fail " + t); }
         // 12-04 性能单：目录准备、旧图清理、日志、服务唤醒全部挪出主线程。
         //   原来这一坨在无障碍连接回调里同步跑，其中 A11yWatchdog.start 读 Settings.Secure
         //   被系统锁卡住 —— 实测冷启动 Skipped 145 frames、HWUI Davey duration=1226ms，
@@ -129,7 +129,6 @@ public class VeriService extends AccessibilityService {
         if (OnboardActivity.done(this)) {
             try { A11yWatchdog.start(this); } catch (Throwable t) { }
             try { WatchdogService.ensure(this); } catch (Throwable t) { }
-            try { Notifier.resumeIsland(this); } catch (Throwable t) { }
             McpServer.start(this);
         }
         if (worker == null || !worker.isAlive()) {
@@ -143,7 +142,7 @@ public class VeriService extends AccessibilityService {
     public void onAccessibilityEvent(AccessibilityEvent event) {
         try {
             // ★69.5：被动接前台窗口变化（配置里已开 typeWindowStateChanged）——不轮询、不费电
-            if (event != null && event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) Mascot.onFgChange(event.getPackageName());
+            if (event != null && event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) Pill.onFgChange(event.getPackageName());
         } catch (Throwable t) { }
     }
 
@@ -151,7 +150,7 @@ public class VeriService extends AccessibilityService {
     @Override
     public void onConfigurationChanged(android.content.res.Configuration nc) {
         super.onConfigurationChanged(nc);
-        try { Mascot.onRotate(); } catch (Throwable t) { }
+        try { Pill.onRotate(); } catch (Throwable t) { }
     }
 
     @Override
@@ -168,7 +167,7 @@ public class VeriService extends AccessibilityService {
         running = false;
         log("onUnbind");
         A11yLink.onDown("onUnbind");   // 53 号单
-        try { Mascot.detach(); } catch (Throwable t) { }
+        try { Pill.detach(); } catch (Throwable t) { }
         try { A11yWatchdog.nudge(this); } catch (Throwable t) { }
         if (INSTANCE == this) INSTANCE = null;
         return super.onUnbind(intent);
@@ -179,7 +178,7 @@ public class VeriService extends AccessibilityService {
         running = false;
         log("onDestroy");
         A11yLink.onDown("onDestroy");   // 53 号单
-        try { Mascot.detach(); } catch (Throwable t) { }
+        try { Pill.detach(); } catch (Throwable t) { }
         try { A11yWatchdog.nudge(this); } catch (Throwable t) { }
         if (INSTANCE == this) INSTANCE = null;
         super.onDestroy();
@@ -331,7 +330,7 @@ public class VeriService extends AccessibilityService {
     }
 
     // ---------------- 具体命令 ----------------
-    // ---- 17 号：通知/原子岛（槽位命令 notify；mode=a/b/c 对应三种试验形态）----
+    // ---- 17 号：普通通知（槽位命令 notify：id 建／更新，clear=1 撤）----
     private String reportCmd(Map<String, String> kv) {
         String text = kv.get("text"); if (text == null) text = "";
         String r = Notifier.setReport(this, text);
@@ -344,20 +343,12 @@ public class VeriService extends AccessibilityService {
             String cr = Notifier.cancel(this, id);
             return "{\"ok\":" + ("ok".equals(cr) ? 1 : 0) + ",\"msg\":\"clear #" + id + "\"}";
         }
-        String mode = kv.get("mode"); if (mode == null) mode = "a";
-        String scene = kv.get("scene"); if (scene == null) scene = "HEALTH_REGISTER";
         String title = kv.get("title"); if (title == null) title = "Reticle";
         String content = kv.get("content"); if (content == null) content = "";
-        int op = parseInt(kv.get("op"), 0);
         boolean ong = !"0".equals(kv.get("ongoing"));
-        String r;
-        if ("p".equals(mode)) r = Notifier.promoted(this, title, content, parseInt(kv.get("progress"), 60));
-        else if ("m".equals(mode)) r = Words.RP_MEDIA_GONE;   // 72 号单：媒体路线已整体移除
-        else if ("b".equals(mode)) r = Notifier.islandB(this, id, op, scene, title, content, ong);
-        else if ("c".equals(mode)) r = Notifier.islandC(this, id, op, scene, title, content, ong);
-        else r = Notifier.island(this, id, op, scene, title, content, ong);
+        String r = Notifier.send(this, id, title, content, ong);
         boolean ok = "ok".equals(r);
-        return "{\"ok\":" + (ok ? 1 : 0) + ",\"mode\":\"" + esc(mode) + "\",\"id\":" + id + ",\"op\":" + op + (ok ? "" : ",\"err\":\"" + esc(r) + "\"") + "}";
+        return "{\"ok\":" + (ok ? 1 : 0) + ",\"id\":" + id + (ok ? "" : ",\"err\":\"" + esc(r) + "\"") + "}";
     }
 
     /** 38 号单 · 槽位命令 wd：重跑一轮看门狗（替代被系统拒的 am start-foreground-service）。 */
@@ -854,7 +845,7 @@ public class VeriService extends AccessibilityService {
         throttleShot();
         final Shot s = new Shot();
         if (Build.VERSION.SDK_INT < 30) { s.err = -99; return s; }
-        try { Mascot.hideForShot(); } catch (Throwable t) { }
+        try { Pill.hideForShot(); } catch (Throwable t) { }
         final CountDownLatch latch = new CountDownLatch(1);
         final long t0 = SystemClock.uptimeMillis();
         try {
@@ -879,7 +870,7 @@ public class VeriService extends AccessibilityService {
                 }
             });
             latch.await(6, TimeUnit.SECONDS);
-        } catch (Throwable t) { s.err = -97; } finally { try { Mascot.restoreAfterShot(); } catch (Throwable t) { } }
+        } catch (Throwable t) { s.err = -97; } finally { try { Pill.restoreAfterShot(); } catch (Throwable t) { } }
         return s;
     }
 
@@ -2046,7 +2037,7 @@ public class VeriService extends AccessibilityService {
                  .append(",\"target_text\":\"").append(esc(clipS(hitText, 60))).append("\"")
                  .append(",\"on_screen\":").append(onScreen)
                  .append(",\"roll_screens\":").append(rollScreens)
-                 .append(",\"matched\":").append(hit.size())
+                 .append(",\"matched\":").append(hit == null ? 0 : hit.size())
                  .append(",\"picked\":").append(picked);
             if (doTap && onScreen == 0) {   // ★143：看不见就别点
                 int ip0 = tinfo.indexOf("\"ok\":1");

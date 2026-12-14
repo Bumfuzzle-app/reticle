@@ -38,7 +38,7 @@ public class BuildEnv {
     public static final String JAR_SHA = "4566663c3876e022b4fa4ced8c8697c4ab1688267f090114fd92d027b32e619b";
     public static final long JAR_SIZE = 27092450L;
     /** 环境自己的通知编号（与下载工具 8／形象 9 分开）。 */
-    public static final int NID = 12;   // ★127：避开 9（大通知）／10（岛）／11（掉线告警）
+    public static final int NID = 12;   // ★127：避开 9（大通知）／11（掉线告警）
 
     /** 工具链（在 apk 的 lib/arm64-v8a 里）需要的文件——名字就是安装后的 .so 名。 */
     private static final String[] LIB_FILES = { "libaapt2.so" };
@@ -384,17 +384,16 @@ public class BuildEnv {
         } finally { try { in.close(); } catch (Throwable t) { } }
     }
 
-    // ═══════════════════════ 进度双通道（通知栏 ＋ 小形象气泡） ═══════════════════════
+    // ═══════════════════════ 进度（小形象气泡）与收尾通知 ═══════════════════════
 
-    /** 进度回调：通知栏（实况型常驻）＋ 小形象气泡；一处维护，界面与 AI 触发都走它。 */
+    /** 进度回调：小形象气泡；收尾另发一条普通通知（notifyDone）。 */
     public static Progress notifier(final Context c) {
         return new Progress() {
             private String last = "";
             public void on(int pct, String line) {
-                try { Notifier.promoted(c, Words.BE_TITLE, line, pct); } catch (Throwable t) { }
                 if (line == null || line.equals(last)) return;   // 气泡不刷同一条
                 last = line;
-                try { Mascot.bubble("⚒ 环境 · " + line); } catch (Throwable t) { }
+                try { Pill.hint("⚒ 环境 · " + line); } catch (Throwable t) { }
             }
         };
     }
@@ -402,6 +401,6 @@ public class BuildEnv {
     /** 收尾：成功留一条普通通知（可以从通知栏划掉），失败留红色内容。 */
     public static void notifyDone(Context c, String line, boolean bad) {
         try { Notifier.send(c, NID, bad ? Words.BE_BAD_T : Words.BE_OK_T, line, false); } catch (Throwable t) { }
-        try { Mascot.bubble((bad ? "⚠ " : "✓ ") + "环境 · " + line); } catch (Throwable t) { }
+        try { Pill.hint((bad ? "⚠ " : "✓ ") + "环境 · " + line); } catch (Throwable t) { }
     }
 }

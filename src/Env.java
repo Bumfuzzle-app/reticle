@@ -24,7 +24,7 @@ import java.util.Map;
  *
  * 【就位判据】七条，见 check7()。少一条就重铺启动器与三个脚本，再判一次。
  *
- * 【部署】料仓（/sdcard/Reticle/chain）→ 运行时（/data/local/tmp/reticle）：
+ * 【部署】料仓（/sdcard/工作目录/构建/料仓）→ 运行时（/data/local/tmp/reticle）：
  *   解压、软链、写启动器、补 platform 的 package.xml、铺 run／run.worker／st／README.md。
  *   料仓是壳，可以整个换掉；运行时能跑就算数，不问版本从哪来。
  */
@@ -263,7 +263,7 @@ public class Env {
 
     // ═══════════════════════ 进度 ═══════════════════════
 
-    // 12-03：构建环境八件串行，整批一把尺子；进度走独立通知（1700），不再挤岛。
+    // 12-03：构建环境八件串行，整批一把尺子。
     static DlNotif.S envS = null;
     static long sEnvTotal = 0L, sEnvBase = 0L;
 

@@ -73,9 +73,9 @@ public class Mascot {
     static final String K_SIDE = "mascot_side";       // 0 未定／1 贴左／2 贴右
     static final String K_FRAC = "mascot_frac";       // 纵向位置 0~1（默认 0.34）
     static final String K_HIDE_MODE = "mascot_hide_mode";   // 在 AI 客户端里的表现：0=只留细条（默认）／1=全隐／2=只藏气泡
-    static final String K_HIDE_PKGS = "mascot_hide_pkgs";   // 隐藏名单（逗号分隔包名；默认 RikkaHub）
+    static final String K_HIDE_PKGS = "mascot_hide_pkgs";   // 让位名单（逗号分隔包名；12-14 起默认空＝不让位）
     static final String K_MINIMAL = "mascot_minimal";      // ★87 极简模式：只有白条＋气泡，没有脸（默认关）
-    static final String DEF_HIDE_PKGS = "me.rerere.rikkahub";
+    static final String DEF_HIDE_PKGS = "";
     static final String[] HIDE_MODE_NAMES = {"只留细条", "全隐", "只藏气泡"};
     static final long EXEMPT_MS = 300000L;                  // 门铃：点一下细条＝本次前台豁免 5 分钟
     static final long RELEASE_DEBOUNCE_MS = 1500L;           // ★70 B 线：解除让位的去抖——确认「非名单」后再等这么久

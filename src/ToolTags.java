@@ -3,7 +3,7 @@ package app.reticle;
 import org.json.JSONObject;
 
 /**
- * 65 号单 · D 线：工具显示规范（21 个工具一个不许漏）。
+ * 65 号单 · D 线：工具显示规范（17 个工具一个不许漏）。
  *
  * · 一处维护：工具名 → 图标符号 ＋ 中文短标签 ＋ 有区分度的摘要；气泡第一行＝「图标 标签 · 摘要」。
  * · 未识别工具走兜底（原名当标签、无图标符号），**不留空白**。
@@ -12,17 +12,15 @@ import org.json.JSONObject;
  */
 public class ToolTags {
 
-    /** 19 个工具：{名字, 图标}——顺序与 McpServer.tools/list 对齐；文字在 Words.TT_L_*。 */
+    /** 17 个工具：{名字, 图标}——顺序与 McpServer.tools/list 对齐；文字在 Words.TT_L_*。 */
     static final String[][] T = {
         {"shell",           "⌘"},
         {"see",             "◎"},
         {"act",             "✛"},
         {"input",           "⌨"},
-        {"notify",          "✦"},
         {"gradle",          "⚙"},
         {"install",         "⇪"},
         {"file",            "⊞"},
-        {"buzz",            "◈"},
         {"status",          "ℹ"},
         {"help",            "?"},
         {"tap_text",        "⌖"},
@@ -58,11 +56,9 @@ public class ToolTags {
             case "see": return Words.TT_L_SEE;
             case "act": return Words.TT_L_ACT;
             case "input": return Words.TT_L_INPUT;
-            case "notify": return Words.TT_L_NOTIFY;
             case "gradle": return Words.TT_L_GRADLE;
             case "install": return Words.TT_L_INSTALL;
             case "file": return Words.TT_L_FILE;
-            case "buzz": return Words.TT_L_BUZZ;
             case "status": return Words.TT_L_STATUS;
             case "help": return Words.TT_L_HELP;
             case "tap_text": return Words.TT_L_TAPTEXT;
@@ -128,7 +124,7 @@ public class ToolTags {
         return label(name);
     }
 
-    /** 不带图标、给通知标题与岛胶囊用的显示名；shell 用命令功能词。 */
+    /** 不带图标、给通知标题用的显示名；shell 用命令功能词。 */
     public static String display(String name, JSONObject a) {
         if ("shell".equals(name)) {
             String w = shellWord(a == null ? "" : a.optString("command", ""));
@@ -144,6 +140,14 @@ public class ToolTags {
         String s = summary(name, a);
         String head = (ic.length() == 0 ? "" : ic + " ") + verb(name, a);
         return s.length() == 0 ? head : head + " · " + s;
+    }
+
+    /** 胶囊用：与 line 同一句话，只去掉前面的图案（12-14 用户口径：胶囊上不显示图标）。 */
+    public static String linePlain(String name, JSONObject a) {
+        String s = line(name, a);
+        String ic = icon(name);
+        if (ic != null && ic.length() > 0 && s.startsWith(ic)) s = s.substring(ic.length()).trim();
+        return s;
     }
 
     /** 有区分度的摘要（敏感一律不上屏）。 */
@@ -170,7 +174,7 @@ public class ToolTags {
             if (name.equals("file")) {
                 String act = Csv.lower(a.optString("action", "info")).trim();
                 if (act.length() == 0) act = "info";
-                if (act.equals("download")) return hostOf(clean(a.optString("url", "")));
+                if (act.equals("download")) return hostOnly(clean(a.optString("url", "")));
                 String fn = fileTail(a.optString("path", ""));
                 String tail = fn.length() == 0 ? "" : " " + fn;
                 if (act.equals("find")) {
@@ -210,12 +214,6 @@ public class ToolTags {
                 return t.length() == 0 ? "" : String.format(Words.TT_S_QUOTE, clip(clean(t), 18));
             }
             if (name.equals("scroll")) return a.optString("direction", "down");
-            if (name.equals("notify")) {
-                String c = a.optString("content", "");
-                String t = a.optString("title", "");
-                String s = c.length() > 0 ? c : t;
-                return s.length() == 0 ? "" : clip(clean(s), 30);
-            }
             if (name.equals("gradle")) {
                 String d = a.optString("download", "0");
                 return ("1".equals(d) || "true".equals(d)) ? Words.TT_S_DOWNLOAD : "";
@@ -232,7 +230,6 @@ public class ToolTags {
                 if (fr.length() > 0 && !"0".equals(fr)) return String.format(java.util.Locale.ROOT, Words.TT_S_FILM_RECENT, fr);
                 return "";
             }
-            if (name.equals("buzz")) return a.optString("duration_ms", "300") + " ms";
             if (name.equals("do_chain")) return String.format(Words.TT_S_STEPS, steps(a.optString("steps", "")));
             if (name.equals("help")) return a.optString("tool", "").length() > 0 ? a.optString("tool") : Words.TT_S_ALL;
             if (name.equals("scroll_to_text")) return "";
@@ -317,6 +314,18 @@ public class ToolTags {
         return n;
     }
 
+    /** 胶囊用：下载只报主机名，不带路径末段（12-14 用户口径：副行别被挤烂）。 */
+    static String hostOnly(String url) {
+        if (url == null || url.length() == 0) return "";
+        try {
+            int i = url.indexOf("://");
+            String rest = i >= 0 ? url.substring(i + 3) : url;
+            int sl = rest.indexOf('/');
+            String host = sl >= 0 ? rest.substring(0, sl) : rest;
+            return clip(host, 26);
+        } catch (Throwable t) { return clip(url, 26); }
+    }
+
     static String hostOf(String url) {
         if (url == null || url.length() == 0) return "";
         try {
@@ -358,7 +367,7 @@ public class ToolTags {
     static final String[][] CLUSTERS = {
         {"see"},
         {"act,input,paste,tap_text,wait_text,scroll,scroll_to_text,do_chain"},
-        {"status,help,buzz,notify"},
+        {"status,help"},
         {"file"},
         {"install,shell"},
         {"gradle"},

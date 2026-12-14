@@ -199,7 +199,7 @@ public class McpServer {
         } catch (Throwable t) { }
     }
 
-    /** 12-04：note 参数（每次调用跟一句说明，推到通知与岛上）。默认开；关了就不进 schema，省常驻上下文。 */
+    /** 12-04：note 参数（每次调用跟一句说明，推到通知里）。默认开；关了就不进 schema，省常驻上下文。 */
     private static final String KEY_NOTE = "need_note";
 
     public static boolean noteOn(Context ctx) {
@@ -575,7 +575,7 @@ public class McpServer {
             for (int i = 0; i < r.length; i++) RO_FIRST.add(r[i]);
         }
 
-        /** 工具归类：写／只读。表外的（notify／buzz／status／help／ping／windows／wait_* …）一律当只读放行。 */
+        /** 工具归类：写／只读。表外的（status／help／ping／windows／wait_* …）一律当只读放行。 */
         static int classOf(String tool, String argsJson) {
             if (tool == null || tool.length() == 0) return R;
             if (tool.equals("shell")) return roShell(argsJson) ? R : W;
@@ -792,6 +792,19 @@ public class McpServer {
     }
 
     /** 81 号单 · 并发标记：只在「此刻还有别的调用」时追加一块文本，正文一个字不改（ui／ocr 的 JSON 也不受影响）。 */
+    /** 12-14：note 太长时，在该工具的返回里补一句警告（给助手看）。 */
+    private static String appendNoteWarn(String resp) {
+        try {
+            JSONObject j = new JSONObject(resp);
+            JSONObject res = j.optJSONObject("result");
+            if (res == null) return resp;
+            JSONArray c = res.optJSONArray("content");
+            if (c == null) return resp;
+            c.put(textBlock(Words.PILL_NOTE_TOO_LONG));
+            return j.toString();
+        } catch (Throwable t) { return resp; }
+    }
+
     private static String concMarkJson(String req, String resp, String mark, String audit) {
         try {
             JSONObject j = new JSONObject(resp);
@@ -807,7 +820,7 @@ public class McpServer {
 
     private static String process(Context ctx, String req) { return process(ctx, req, false); }
 
-    /** ★82：selftest=1 ＝ /selfcheck 自己的内部调用（ping/buzz 等）——不进并发层：不打标记、不占窗口、audit 也不带并发。 */
+    /** ★82：selftest=1 ＝ /selfcheck 自己的内部调用（ping 等）——不进并发层：不打标记、不占窗口、audit 也不带并发。 */
     private static String process(Context ctx, String req, boolean selftest) {
         String rp;
         try { FAIL.remove(); } catch (Throwable t) { }   // ★71 A 线：每个请求开头清标记
@@ -834,6 +847,7 @@ public class McpServer {
         boolean yielded = false;
         try { yielded = Mascot.yieldForTouch(req); } catch (Throwable t) { }   // 65：触摸类工具，触点可能压在形象上就先让路
         try { Notifier.selfMode(selftest); } catch (Throwable t) { }
+        if (!selftest) { try { Pill.begin(ctx, req); } catch (Throwable t) { } }
         try { rp = process0(ctx, req); } catch (Throwable t) { rp = null; }
         finally { if (yielded) { try { Mascot.endYield(); } catch (Throwable t) { } } }
         try { rp = markIsError(req, rp); } catch (Throwable t) { }   // ★70 A 线：工具失败＝MCP 原生的 isError（必须排在 Mascot.watch 之前）
@@ -848,7 +862,10 @@ public class McpServer {
             } catch (Throwable t) { }
         }
         try { Notifier.selfMode(false); } catch (Throwable t) { }
-        try { Mascot.watch(ctx, req, rp); } catch (Throwable t) { }
+        if (!selftest) {
+            try { if (Pill.noteTooLong(ctx, req)) rp = appendNoteWarn(rp); } catch (Throwable t) { }
+            try { Pill.done(ctx, req, rp); } catch (Throwable t) { }
+        }
         if (cd != null && cd.mark.length() > 0 && rp != null) { try { rp = concMarkJson(req, rp, cd.mark, cd.audit); } catch (Throwable t) { } }
         try { Conc.exit(cd); } catch (Throwable t) { }
         return rp;
@@ -865,7 +882,6 @@ public class McpServer {
      *   2) failText()：动作类工具（tap／swipe／key／input／paste／scroll／tap_text／wait_text／
      *      wait_stable／longpress／scroll_to_text／do_chain）JSON 里的 `ok=0`
      *   3) download／download_status：Downloader 自己按下的失败标记（含 sha 不符／长度不符／源站 4xx）
-     *   4) notify／buzz：内部返回码不是 "ok"（含无震动器）
      *   5) shot：截图 JSON `ok=0`
      *   6) ui／ocr／windows：正文就是工具自己的 JSON ⇒ 只读它的 `ok` 字段
      *   7) 已经是 isError:true 的：幂等，不再重复处理
@@ -974,10 +990,7 @@ public class McpServer {
                     if (n1.length() == 0) return err(id, -32602, (name.equals("see") ? Words.RP_SEE_ACT_BAD : Words.RP_FILE_ACT_BAD) + String.format(java.util.Locale.ROOT, Words.HP_POINT, name));
                     name = n1;
                 }
-                Notifier.beginTool(ctx);   // ★142：先记一笔在途，期间不计空闲
-                try {
-                Notifier.toolTouch(ctx, name0, args);   // 86：21 个工具都记账（buzz 也记，显示名要能在通知里看见）
-                try { Notifier.islandTool(ctx, name0, args); } catch (Throwable t2) { }   // ★123：工具一进来就把状态推上岛
+                Notifier.toolTouch(ctx, name0, args);   // 86：每个工具都记账（显示名要能在通知里看见）
                 S_CTX = ctx;
                 if (name.equals("status")) {
                     JSONObject result = new JSONObject();
@@ -990,36 +1003,6 @@ public class McpServer {
                     result.put("content", content(helpText(args.optString("tool", ""))));
                     result.put("isError", false);
                     return ok(id, result);
-                }
-                if (name.equals("buzz")) {
-                    int dms = args.optInt("duration_ms", 300);
-                    if (dms < 50) dms = 50;
-                    if (dms > 10000) dms = 10000;
-                    boolean thru = vibrateThroughSilent(ctx);
-                    boolean dry = args.optInt("dry", 0) == 1;   // 40 单：dry=1＝只验通路、不震动（自检／健康巡检专用；只有助手显式 buzz 才真震）
-                    String brz;
-                    try {
-                        android.os.Vibrator vb = (android.os.Vibrator) ctx.getSystemService(Context.VIBRATOR_SERVICE);
-                        if (dry) {
-                            brz = String.format(java.util.Locale.ROOT, Words.RP_BUZZ_DRY, dms);
-                        } else if (vb == null || !vb.hasVibrator()) {
-                            brz = failR(Words.RP_BUZZ_NO_VIB, "no vibrator");
-                        } else if (android.os.Build.VERSION.SDK_INT >= 26) {
-                            if (thru) {
-                                vb.vibrate(android.os.VibrationEffect.createOneShot(dms, android.os.VibrationEffect.DEFAULT_AMPLITUDE), alarmAttrs());
-                            } else {
-                                vb.vibrate(android.os.VibrationEffect.createOneShot(dms, android.os.VibrationEffect.DEFAULT_AMPLITUDE));
-                            }
-                            brz = String.format(java.util.Locale.ROOT, Words.RP_BUZZ_FMT, dms, thru ? Words.RP_BUZZ_ON : Words.RP_BUZZ_OFF);
-                        } else {
-                            if (thru) vb.vibrate(dms, alarmAttrs()); else vb.vibrate(dms);
-                            brz = String.format(java.util.Locale.ROOT, Words.RP_BUZZ_FMT, dms, thru ? Words.RP_BUZZ_ON : Words.RP_BUZZ_OFF);
-                        }
-                    } catch (Throwable t) { brz = failR(Words.RP_BUZZ_ERR + t, "buzz exception"); }
-                    JSONObject rbz = new JSONObject();
-                    rbz.put("content", content(brz));
-                    rbz.put("isError", false);
-                    return ok(id, rbz);
                 }
                 if (name.equals("save")) {
                     ToolRes rs = MediaSave.save(ctx, args.optString("path", ""), args.optString("name", ""));
@@ -1112,47 +1095,6 @@ public class McpServer {
                     result.put("isError", false);
                     return ok(id, result);
                 }
-                if (name.equals("notify")) {
-                    int nid = args.has("id") ? args.optInt("id", Notifier.DEF_ID) : Notifier.DEF_ID;   // 86：不带 id ⇒ 并进大通知（9）
-                    String repN0 = args.optString("report", "");
-                    if (repN0.length() > 0) {
-                        Notifier.setReport(ctx, repN0);
-                        JSONObject rres = new JSONObject();
-                        rres.put("content", content(Words.RP_REPORT + repN0));
-                        rres.put("isError", false);
-                        return ok(id, rres);
-                    }
-                    String outS;
-                    if (args.optInt("clear", 0) == 1) {
-                        String rN = Notifier.cancel(ctx, nid);
-                        outS = "ok".equals(rN) ? (Words.RP_NT_CLEARED + nid) : failR(Words.RP_NT_CLEAR_ERR + rN, "notify cancel");
-                    } else {
-                        String titleN = args.optString("title", "Reticle");
-                        String contN = args.optString("content", "");
-                        boolean ongN = args.optInt("ongoing", 1) == 1;
-                        String islN = args.optString("island", "");
-                        String rN;
-                        if (islN.length() > 0) {
-                            int opN = args.optInt("op", 0);
-                            rN = Notifier.island(ctx, nid, opN, islN, titleN, contN, ongN);
-                            outS = "ok".equals(rN) ? (Words.RP_ISLAND_OK + nid + Words.RP_ISLAND_OP + opN + Words.RP_ISLAND_SCENE + islN) : failR(Words.RP_ISLAND_ERR + rN, "notify island");
-                        } else if (args.has("media") || args.has("playing")) {
-                            outS = Words.RP_MEDIA_GONE;
-                        } else if (args.optInt("promoted", 0) == 1) {
-                            rN = Notifier.promoted(ctx, titleN, contN, args.optInt("progress", 60));
-                            outS = "ok".equals(rN) ? (Words.RP_PROMO_OK + nid) : failR(Words.RP_PROMO_ERR + rN, "notify promoted");
-                        } else {
-                            rN = Notifier.send(ctx, nid, titleN, contN, ongN);
-                            outS = "ok".equals(rN) ? (Words.RP_SEND_OK + nid) : failR(Words.RP_SEND_ERR + rN, "notify send");
-                        }
-                        // ★132（2026-10-22）：notify 内容上岛并锁 15 秒，期间别的命令不覆盖
-                        try { Notifier.holdNotify(ctx, titleN, contN); } catch (Throwable t) { }
-                    }
-                    JSONObject result = new JSONObject();
-                    result.put("content", content(outS));
-                    result.put("isError", false);
-                    return ok(id, result);
-                }
                 if (name.equals("input")) {
                     JSONObject result = new JSONObject();
                     result.put("content", content(humanize("input", VeriService.mcpDispatch("input", argsToKv(args)))));
@@ -1178,7 +1120,6 @@ public class McpServer {
                     return ok(id, result);
                 }
                 return err(id, -32602, "unknown tool " + name + String.format(java.util.Locale.ROOT, Words.HP_POINT, "help"));
-                } finally { Notifier.endTool(ctx); }   // ★142：这条工具彻底结束了才起空闲计时
             }
             return err(id, -32601, "no method " + method);
         } catch (Throwable t) {
@@ -1500,7 +1441,7 @@ public class McpServer {
         if (r2.contains("\"serverInfo\"")) { pass++; sb.append("init=ok "); } else { sb.append("init=[").append(clipHead(r2)).append("] "); }
         total++; String r3 = httpReq(ctx, token, "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/list\",\"params\":{}}");
         // 只核对真工具名：shot／ui／ocr 是 see 的 action，build 已并进 gradle，拿它们比 tools/list 永远不过
-        String[] need = {"status", "shell", "see", "act", "input", "install", "render", "buzz", "gradle"};
+        String[] need = {"status", "shell", "see", "act", "input", "install", "render", "gradle"};
         boolean allTools = true;
         for (int i = 0; i < need.length; i++) {
             if (!r3.contains((char)34 + need[i] + (char)34)) { allTools = false; break; }
@@ -1514,9 +1455,6 @@ public class McpServer {
         sb.append("tools=").append(toolNames(r3b)).append(" ");
         total++; String r4 = httpReq(ctx, token, "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"help\",\"arguments\":{}}}");
         if (r4.contains("\"isError\":false")) { pass++; sb.append("callhelp=ok "); } else { sb.append("callhelp=[").append(clipHead(r4)).append("] "); }
-        // 40 单：自检只验「buzz 通路」、不真震（原写法＝每一轮健康巡检都震用户一下，39 单轮询自检时用户实测每 1~2 秒一震）
-        total++; String r5 = httpReq(ctx, token, "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"tools/call\",\"params\":{\"name\":\"buzz\",\"arguments\":{\"duration_ms\":400,\"dry\":1}}}");
-        if (r5.contains("未震动")) { pass++; sb.append("callbuzz=ok "); } else { sb.append("callbuzz=[").append(clipHead(r5)).append("] "); }
         return "{\"ok\":" + (pass == total ? 1 : 0) + ",\"pass\":" + pass + ",\"total\":" + total + ",\"detail\":\"" + sb.toString().replace("\\", "").replace("\"", "'") + "\"}";
     }
 
@@ -1647,9 +1585,9 @@ public class McpServer {
     /** 从自检明细里挑出没过的项，翻成人话（明细是给机器看的英文键）。 */
     private static String badChecks(String detail) {
         if (detail == null || detail.length() == 0) return "";
-        String[] keys = {"badtoken", "init", "toollist", "tooldl", "callping", "callbuzz"};
+        String[] keys = {"badtoken", "init", "toollist", "tooldl", "callping"};
         String[] cn = {Words.ST_CHK_BADTOKEN, Words.ST_CHK_INIT, Words.ST_CHK_LIST,
-                Words.ST_CHK_DL, Words.ST_CHK_PING, Words.ST_CHK_BUZZ};
+                Words.ST_CHK_DL, Words.ST_CHK_PING};
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < keys.length; i++) {
             if (detail.indexOf(keys[i] + "=[") < 0) continue;
@@ -2145,17 +2083,6 @@ public class McpServer {
             new P("y", "number", Words.TL_INPUT_Y).rng(0, 1),
             new P("duration", "number", Words.TL_DURATION),
             new P("expect_pkg", "string", Words.TL_EXPECT_PKG))));
-        tools.put(tool("notify", Words.TL_NOTIFY, objSchema(
-            new P("title", "string", Words.TL_NOTIFY_TITLE),
-            new P("content", "string", Words.TL_NOTIFY_CONTENT),
-            new P("id", "number", Words.TL_NOTIFY_ID).def(9),
-            new P("report", "string", Words.TL_NOTIFY_REPORT),
-            new P("ongoing", "number", Words.TL_NOTIFY_ONGOING).en("0", "1").def(1),
-            new P("clear", "number", Words.TL_NOTIFY_CLEAR).en("0", "1"),
-            new P("promoted", "number", Words.TL_NOTIFY_PROMOTED).en("0", "1"),
-            new P("progress", "number", Words.TL_NOTIFY_PROGRESS).rng(0, 100).def(60),
-            new P("island", "string", Words.TL_NOTIFY_ISLAND),
-            new P("op", "number", Words.TL_NOTIFY_OP).en("0", "1", "2").def(0))));
         tools.put(tool("gradle", Words.TL_GRADLE, objSchema(
             new P("doc", "number", Words.TL_GRADLE_DOC).en("0", "1").def(0),
             new P("download", "number", Words.TL_GRADLE_DOWNLOAD).en("0", "1").def(0),
@@ -2189,9 +2116,6 @@ public class McpServer {
             new P("stall_sec", "number", Words.TL_DOWNLOAD_STALL).rng(0, 3600).def(0),
             new P("slow_sec", "number", Words.TL_DOWNLOAD_SLOW).rng(0, 3600).def(0),
             new P("slow_kbps", "number", Words.TL_DOWNLOAD_SLOW_KBPS).rng(1, 1048576).def(64))));
-        tools.put(tool("buzz", Words.TL_BUZZ, objSchema(
-            new P("duration_ms", "number", Words.TL_BUZZ_MS).rng(0, 10000).def(300),
-            new P("dry", "number", Words.TL_BUZZ_DRY).en("0", "1"))));
         tools.put(tool("status", Words.TL_STATUS, objSchema()));
         tools.put(tool("help", Words.TL_HELP, objSchema(
             new P("tool", "string", Words.TL_HELP_TOOL))));

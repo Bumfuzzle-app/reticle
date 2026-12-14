@@ -300,7 +300,6 @@ public class Words {
     public static volatile String ST_CHK_LIST = "工具清单";
     public static volatile String ST_CHK_DL = "下载工具";
     public static volatile String ST_CHK_PING = "回声";
-    public static volatile String ST_CHK_BUZZ = "震动通路";
     public static volatile String HF_MCP_DEAD = "没在听";
     public static volatile String HF_FIX_NOTE = "只删自己那条再写回。";
     public static volatile String HF_TOOL_LOADING = "工具清单还没读回来。";
@@ -441,20 +440,6 @@ public class Words {
 
     // ═══════════ 高级页 ═══════════
     public static volatile String MA_SEC_TEST = "试验";
-    public static volatile String MA_ITEM_ISLAND = "原子岛试验";
-    public static volatile String MA_ITEM_ISLAND_D = "在原子岛发一张常驻卡片";
-    public static volatile String MA_MSG_ISLAND = "原子岛(创建)：";
-    public static volatile String MA_ISLAND_T = "Reticle 试验";
-    public static volatile String MA_ISLAND_C = "岛上有我，说明本地方式可行";
-    public static volatile String MA_ITEM_LIVE = "实况试验";
-    public static volatile String MA_ITEM_LIVE_D = "ProgressStyle 实况通知";
-    public static volatile String MA_MSG_LIVE = "实况：";
-    public static volatile String MA_LIVE_T = "Reticle·正在处理";
-    /** ★120：原子岛胶囊上的短文本（vivo 岛宽左右槽位各固定 208px，长文案会把岛撑到 776px）。 */
-    public static volatile String ISLAND_CAP = "截图";
-    /** ★144：下载任务的岛胶囊短词，别跟着 ISLAND_CAP 走到「截图」。 */
-    public static volatile String ISLAND_CAP_DL = "下载";
-    public static volatile String MA_LIVE_C = "实况通知试验（18 号）";
     public static volatile String MA_ITEM_TESTNOTI = "测试通知";
     public static volatile String MA_ITEM_TESTNOTI_D = "发一条普通通知";
     public static volatile String MA_MSG_NOTI = "通知：";
@@ -489,9 +474,7 @@ public class Words {
     public static volatile String NT_CH_HOLD = "后台保活";
     public static volatile String NT_CH_HOLD_D = "两条常驻通知都关掉时，用来维持服务存活；不显示";
     public static volatile String NT_CH_TEST = "通知试验";
-    public static volatile String NT_CH_TEST_D = "通知与原子岛能力试验（会提醒）";
-    public static volatile String NT_CH_LIVE = "助手实况";
-    public static volatile String NT_CH_LIVE_D = "实况型通知（试验）";
+    public static volatile String NT_CH_TEST_D = "通知能力试验（会提醒）";
     public static volatile String NT_DEF_TITLE = "Reticle";
     public static volatile String NT_WD_TITLE = "看门狗";
     public static volatile String NT_WD_TEXT = "无障碍看门狗正常运行";
@@ -779,17 +762,6 @@ public class Words {
     public static volatile String TL_OCR_SRC = "图片路径；不填就现截一张";
     public static volatile String TL_INPUT = "往当前焦点所在的输入框里打字，支持中文";
     public static volatile String TL_INPUT_TEXT = "要输入的文本";
-    public static volatile String TL_NOTIFY = "发、更新或撤通知；带 report 时只把那一句写进常驻通知，不另发一条";
-    public static volatile String TL_NOTIFY_TITLE = "通知标题";
-    public static volatile String TL_NOTIFY_CONTENT = "通知正文";
-    public static volatile String TL_NOTIFY_ID = "通知编号，同编号即更新同一条";
-    public static volatile String TL_NOTIFY_ONGOING = "1＝不能划掉";
-    public static volatile String TL_NOTIFY_CLEAR = "1＝撤掉这条通知";
-    public static volatile String TL_NOTIFY_ISLAND = "实况通知的场景名";
-    public static volatile String TL_NOTIFY_OP = "实况通知操作，0 建、1 改、2 结束";
-    public static volatile String TL_NOTIFY_PROMOTED = "1＝用实况通知样式";
-    public static volatile String TL_NOTIFY_PROGRESS = "进度 0~100";
-    public static volatile String TL_NOTIFY_REPORT = "把这一句写进常驻通知";
     public static volatile String TL_BUILD = "用内置工具链把一个含 AndroidManifest.xml、res 与 src 的目录构建成 App。不认 build.gradle，Gradle 工程请用 gradle。";
     public static volatile String TL_BUILD_ACTION = "check ／ new ／ start ／ status ／ env ／ help";
     public static volatile String TL_BUILD_NAME = "应用名，action=new 用，默认 我的应用";
@@ -811,37 +783,13 @@ public class Words {
 
     public static volatile String TL_INSTALL = "装 APK。可能拉起系统安装页并要人确认；装完用 lastUpdateTime 核对。";
     public static volatile String TL_INSTALL_DIR = "工程目录，从里面找 APK";
-    public static volatile String TL_BUZZ = "仅震动一次。";
-    public static volatile String TL_BUZZ_MS = "震动时长（毫秒）";
     public static volatile String CF_LOG_SEC = " 秒前";
     public static volatile String CF_LOG_MIN = " 分钟前";
     public static volatile String CF_LOG_HOUR = " 小时前";
-    public static volatile String NT_ISLAND_STATUS = "胶囊";
 
     // ═══════════ 助手回话 · 工具结果（RP_ = reply；界面上看不到，是给助手看的那几句话） ═══════════
 
-    // buzz
-    public static volatile String RP_BUZZ_FMT = "已震动 %dms（纯震动：不发声／不弹通知／不亮屏；静音穿透＝%s）";
-    public static volatile String RP_BUZZ_ON = "开";
-    public static volatile String RP_BUZZ_OFF = "关";
-    public static volatile String RP_BUZZ_NO_VIB = "震动失败：本机没有震动器";
-    public static volatile String RP_BUZZ_ERR = "震动异常：";
-    public static volatile String TL_BUZZ_DRY = "1＝只验通路，不震动";
-    public static volatile String RP_BUZZ_DRY = "自检 dry：通路 ok，未震动（%dms）——只有助手显式 buzz 才会真震";
-
-    // 通知 / 原子岛 / 实况 / 汇报（★媒体路线已于 72 号单整体移除）
-    public static volatile String RP_REPORT = "已汇报（写进眼线那条通知的正文）：";
-    public static volatile String RP_NT_CLEARED = "已清除通知 #";
-    public static volatile String RP_NT_CLEAR_ERR = "清除失败：";
-    public static volatile String RP_ISLAND_OK = "已发实况通知 #";
-    public static volatile String RP_ISLAND_OP = " op=";
-    public static volatile String RP_ISLAND_SCENE = " scene=";
-    public static volatile String RP_ISLAND_ERR = "实况通知发送失败：";
-    public static volatile String RP_MEDIA_GONE = "媒体路线已移除（不再占用系统媒体通道）；这条通知改走普通样式（不要填 media 或 playing），助手汇报照旧看得见。";
-    public static volatile String RP_PROMO_OK = "已发实况通知 #";
-    public static volatile String RP_PROMO_ERR = "实况通知失败：";
-    public static volatile String RP_SEND_OK = "已发通知 #";
-    public static volatile String RP_SEND_ERR = "发送失败：";
+    // 通知 / 汇报（★媒体路线已于 72 号单整体移除）
 
     // 手势 / 输入 / 截图
     public static volatile String RP_TAP_FMT = "已点按（本机执行 %dms）";
@@ -851,7 +799,7 @@ public class Words {
     public static volatile String RP_KEY_BAD = "key 只能是 back/home/recents";
     public static volatile String RP_INPUT_FMT = "已写入 %d 字。\n目标：前台应用的输入框。\n读回：%s\n方式：%s";
     public static volatile String RP_OP_ERR = "操作失败：";
-    public static volatile String RP_SHOT_FMT = "已截图。\n截图时小形象临时摘掉。\n文件 %s（%dx%d，%dms）";
+    public static volatile String RP_SHOT_FMT = "已截图。\n截图时胶囊临时摘掉。\n文件 %s（%dx%d，%dms）";
     public static volatile String RP_SHOT_ERR = "截图失败：";
     public static volatile String RP_TAP_TAIL_CHANGED = "，页面已变化（+%dms）";
     public static volatile String RP_TAP_TAIL_NOCHANGE = "，但页面没变。";
@@ -1109,7 +1057,7 @@ public class Words {
         + "· 命令超时：单条上限 60 秒，长活儿 nohup 放后台，过一会儿再读结果文件\n"
         + "\n装包与断线\n"
         + "· 装完还是旧版：认 dumpsys package <包名> 的 lastUpdateTime，别看截图；装 Reticle 自己会断几秒\n"
-        + "· 工具全断：有人 force-stop 了 Reticle，重开 App 等几秒；岛包只能装不能停\n"
+        + "· 工具全断：有人 force-stop 了 Reticle，重开 App 等几秒\n"
         + "· 剪贴板读不到：paste action=read 要把 Reticle 拉到前台\n"
         + "\n还找什么\n"
         + "· 单个工具全文 help tool=<名>；目录地图与底色约定 help tool=guide；全部工具见 tools/list\n";
@@ -1329,6 +1277,7 @@ public class Words {
     public static volatile String CF_HIDE_PKGS_T = "让位名单（勾选应用）";
     public static volatile String CF_HIDE_PKGS_D = "进列表勾选应用。\n勾上的在前台时它让位。\n也能手输包名。";
     public static volatile String CF_HIDE_PKGS_COUNT_FMT = "当前：勾了 %d 个应用";
+    public static volatile String CF_HIDE_PKGS_DEFAULT = "当前：没勾选，不让位";
     // ═══════════ 配置页重绘（12-03）：原来硬写在 MainActivity 里的中文，全收进来 ═══════════
     public static volatile String CF_CUR = "\n当前：";
     public static volatile String CF_MOT_HEAD = "动效（白条收放）";
@@ -1376,14 +1325,6 @@ public class Words {
             "起步慢，越走越快。"
     };
     public static volatile String CF_CURVE_CUS = "自定义曲线（界面上不显示）。";
-    public static volatile String CF_LIVE_NEED2 = "工具不足两个，先用起来再说";
-    public static volatile String CF_LIVE_TAIL_OFF = " · 30 秒无动作后岛上只留一块空胶囊";
-    public static volatile String CF_LIVE_SEG_FMT = "%d 段 · %s";
-    public static volatile String CF_LIVE_LINE_FMT = "%d 条 · %s";
-    public static volatile String CF_LIVE_N_FMT = "%d 条";
-    public static volatile String CF_LIVE_N2 = " 条";
-    public static volatile String CF_LIVE_SEC_FMT = "%.1f 秒";
-    public static volatile String CF_LIVE_SEGSEC_FMT = "%d 秒 / 段";
     public static volatile String CF_FOLD_PREFIX = "折叠：";
 
     public static volatile String CF_HIDE_PKGS_DLG_T = "让位名单";
@@ -1486,23 +1427,9 @@ public class Words {
     public static volatile String TD_INPUT_TEXT = "要输入的文字";
     public static volatile String TD_LONGPRESS = "长按屏幕上某点（坐标 0~1 比例）。";
     public static volatile String TD_LONGPRESS_MS = "按住时长毫秒（可选，默认 800）";
-    public static volatile String TD_NOTIFY = "发送/更新/清除一条手机通知（可选：实况通知）。同 id 重复发送＝更新同一条。★report=<文本>＝把汇报写进眼线那条通知的正文（不新建第二条，只回助手）。★媒体样式那条路已整体移除（2026-10-16，不再占用系统媒体通道）。";
-    public static volatile String TD_NOTIFY_TITLE = "标题（默认：Reticle）";
-    public static volatile String TD_NOTIFY_CONTENT = "内容文本";
-    public static volatile String TD_NOTIFY_ID = "通知编号：同编号＝更新同一条（默认 9，并进常驻那条）";
-    public static volatile String TD_NOTIFY_ONGOING = "1＝常驻不可划掉（默认 1）";
-    public static volatile String TD_NOTIFY_CLEAR = "1＝清除该编号通知";
-    public static volatile String TD_NOTIFY_ISLAND = "实况通知场景名（如 HEALTH_REGISTER；填了就走实况通知这条路）";
-    public static volatile String TD_NOTIFY_OP = "实况通知操作：0 创建/1 更新/2 结束（默认 0）";
-    public static volatile String TD_NOTIFY_PROMOTED = "1＝实况型通知试验（ProgressStyle）";
-    public static volatile String TD_NOTIFY_PROGRESS = "实况进度 0~100（默认 60）";
-    public static volatile String TD_NOTIFY_REPORT = "助手汇报文本：填了＝写进眼线那条通知的正文（不新建第二条）";
     public static volatile String TD_BUILD = "构建并安装 App（设备侧工具链，不联网）。action：check＝看环境（缺什么／从哪拿）；new＝摊一个最小 Java 工程到构建目录（可带 name=应用名 pkg=包名；已有 Gradle 工程＝拒绝覆盖）；start＝开始出包（后台跑，约 1~3 分钟）；status＝看进度／日志尾／产物（默认）；install＝把产物装到手机；help＝这段说明。★推荐工序：check → new（或已有 Gradle 工程）→ start → status → install。★构建目录＝默认 /sdcard/Reticle/工程（里面放 AndroidManifest.xml ＋ res/ ＋ src/）；也可在 /sdcard/Reticle/build.conf 写 PROJECT_DIR= 指走。";
     public static volatile String TD_BUILD_ACTION = "check / start / status / install / help（默认 status）";
-    public static volatile String TD_BUZZ = "震动提醒：使手机震动一次，表示「有消息找你」。仅震动——不发声、不弹出通知、不点亮屏幕。";
-    public static volatile String TD_BUZZ_MS = "震动时长毫秒（可选，默认 300；上限 10000）";
-    public static volatile String TD_BUZZ_DRY = "dry：1＝只验通路、不震动（自检／健康巡检用；默认 0＝真震）";
-    public static volatile String TD_STATUS = "一句话报状态，也用来确认在线：纯本地读取，不碰系统权限。第一行是版本与「宿主：<包名>」——三个包同一份源码，先看它确认连的是哪个包（岛包功能更多，行为会不一样）。其余报三件套（无障碍在册＋连接态／所有文件访问／自检结论）、看门狗累计救回次数与最近时间、前台包名、MCP 端口、日志尾几行。只想看自检可以直接 GET /selfcheck，免鉴权、不用带令牌。";
+    public static volatile String TD_STATUS = "一句话报状态，也用来确认在线：纯本地读取，不碰系统权限。第一行是版本与「宿主：<包名>」——两个包同一份源码，先看它确认连的是哪个包。其余报三件套（无障碍在册＋连接态／所有文件访问／自检结论）、看门狗累计救回次数与最近时间、前台包名、MCP 端口、日志尾几行。只想看自检可以直接 GET /selfcheck，免鉴权、不用带令牌。";
     public static volatile String TD_HELP = "help 是索引，不是教程（只回助手，界面上不显示）\n· 不带参数＝疑难杂症：症状 → 怎么办，工具出错先看这里\n· tool=<名字>＝那一个工具的全文：说明、参数、例子\n· tool=guide＝目录地图与几条底色约定\n· 工具名与一句话用途看 tools/list；工具失败时回话末尾会带 help tool=<名>";
     public static volatile String TD_ACTTEST = "动作类自测靶：开 Reticle 自己的小窗口，依次试 tap／长按／输入／滑动／返回并回报每步结果（会短暂占用前台，只在需要自测动作时用）。";
     public static volatile String TD_DOWNLOAD = "下载一个文件到手机（不用开浏览器，也不依赖 Shizuku）。\n· mode=block 等完成（默认），mode=stream 立刻回 id；大文件用 stream，别让客户端等到超时\n· 忘了 id：空手调一次 action=download（不带 url 也不带 id）＝ 列最近任务，进行中的在前\n· parts=1~16 分片，源站不支持 Range 或大小未知会退回单片\n· stall_sec／slow_sec 是监控：block 到点返回、stream 到点发通知；触发后下载不停\n· 只能存到 Reticle 的 dl 目录或 /sdcard/Download（别的目录写不进去，会当面回人话）\n· 要落别处（如 /data/local/tmp）就先下到 Download，再用 shell 的 mv 搬\n★在 App 界面里直接调它必须放子线程，MCP 侧天然在子线程，不用管。";
@@ -1568,7 +1495,7 @@ public class Words {
     /** 工程目录＝写进 build 描述（陌生 AI 不必翻现场就知道往哪儿放手写工程）。 */
     public static volatile String TL_BUILD_WHERE = "构建目录默认 /sdcard/Reticle/工程，也可在 /sdcard/Reticle/build.conf 写 PROJECT_DIR 指走";
     /** help 不带参数时先说的话（面向陌生用户：这机器怎么用、要干嘛先看哪）。 */
-    public static volatile String HP_NOTE_LINE = "· 每个工具都有 note 参数，可省：写了就显示在通知与岛上，用用户对话的语言写短；不写则显示工具名与动作。用户可在高级页关掉。\n";
+    public static volatile String HP_NOTE_LINE = "· 每个工具都有 note 参数，可省：写了就显示在通知里，用用户对话的语言写短；不写则显示工具名与动作。用户可在高级页关掉。\n";
     public static volatile String HP_FIRST = "你该先知道的几件事：\n"
         + "· 你在一台真手机上：tap／swipe／input 都是真动手。动手前先用 ui（控件树）或 ocr（认字）看清屏幕，别盲点。\n"
         + "· 坐标一律 0~1 比例（正中＝0.5,0.5）；按文字找东西优先用 tap_text。\n"
@@ -1709,87 +1636,27 @@ public class Words {
     // ★93.5：八个折叠分组的副标题（人话、≤20 字、不带技术词）
     public static volatile String CF_FOLD_SUB_TOKEN = "改端口或换令牌，改完要重连客户端";
     public static volatile String CF_FOLD_SUB_MASCOT = "显示与换图、极简模式、让位名单";
+
+    // ═══════════ 91 号单（12-14）· 实况胶囊（接替小形象） ═══════════
+    public static volatile String CF_SEC_PILL = "实况胶囊";
+    public static volatile String CF_SW_PILL_T = "显示实况胶囊";
+    public static volatile String CF_SW_PILL_D = "在屏幕正中心上方显示一颗胶囊，用于实时展现 note 参数和 AI 调用工具的名称后缀\n双击可令其立刻消失并静默 15 秒";
+    public static volatile String CF_MSG_PILL_ON = "实况胶囊已打开";
+    public static volatile String CF_MSG_PILL_OFF = "实况胶囊已关掉";
+    public static volatile String CF_SW_PILL_LOCK_T = "锁屏是否显示";
+    public static volatile String CF_SW_PILL_LOCK_D = "打开＝锁屏上也显示胶囊；关掉＝只在解锁后显示";
+    public static volatile String CF_MSG_PILL_LOCK_ON = "锁屏也显示胶囊";
+    public static volatile String CF_MSG_PILL_LOCK_OFF = "锁屏不再显示胶囊";
+    public static volatile String CF_FOLD_SUB_PILL = "显示开关、让位名单";
+    public static volatile String PILL_PREVIEW = "实况胶囊 · 预览";
+    public static volatile String PILL_NOTE_TOO_LONG = "⚠ Note 参数填写过长！下一次请注意控制";
+    public static volatile String PILL_RUN_FILM = "渲染中 %1$d秒 %2$d%%";
+    public static volatile String PILL_RUN_DL = "下载中 %1$d秒 %2$d%%";
+    public static volatile String PILL_RUN_PLAIN = "%1$s %2$d秒";
+    public static volatile String PILL_ETA = "预计还要 %d 秒";
     public static volatile String CF_FOLD_SUB_WD = "掉线后自动把无障碍接回来";
     public static volatile String CF_FOLD_SUB_LOOK = "主题、极夜与导航条样式";
     public static volatile String CF_FOLD_SUB_UPD = "看有没有新版、读公告";
-
-    // ★131（2026-10-22）· 原子岛小工具（空闲 30 秒后岛上显示什么）
-    public static volatile String CF_SEC_WIDGET = "原子岛小工具";
-    public static volatile String CF_WIDGET_MODE_T = "空闲显示";
-    public static volatile String CF_WIDGET_MODE_OFF = "黑胶囊";
-    public static volatile String CF_WIDGET_MODE_POWER = "功耗";
-    public static volatile String CF_WIDGET_MODE_TEXT = "文字轮播";
-    public static volatile String CF_WIDGET_POWER_D = "每 1 秒刷新；充电为正、放电为负，保留一位小数";
-    public static volatile String CF_WIDGET_TEXT_D = "两段文字轮流显示，每段 20 秒";
-    public static volatile String CF_WIDGET_SEG_A = "第一段文字";
-    public static volatile String CF_WIDGET_SEG_B = "第二段文字";
-    public static volatile String CF_WIDGET_UNSET = "未设置（点这里填）";
-    public static volatile String CF_WIDGET_DLG_ASK = "留空表示这一段不显示";
-    public static volatile String CF_WIDGET_SUB = "空闲时岛上显示什么";
-    public static volatile String CF_WIDGET_LEAD = "空闲 5 秒后启用；有 notify 通知时会让位 15 秒";
-    public static volatile String CF_WIDGET_OFF_D = "只剩一块空胶囊";
-
-    // ★141（2026-10-24）· 新工具：CPU／CPU 温度／GPU／可用内存／倒计时
-    public static volatile String LV_CPU_T = "CPU 使用率";
-    public static volatile String LV_CPU_D = "读 /proc/stat 算出来的真值；拿不到时退化为频率估算（数字前有 ~）";
-    public static volatile String LV_CTEMP_T = "CPU 温度";
-    public static volatile String LV_CTEMP_D = "取各 CPU 核温度里最高的；已排除 105℃ 那几个阈值常量";
-    public static volatile String LV_GPU_T = "GPU 使用率";
-    public static volatile String LV_GPU_D = "读 kgsl 的 busy/total；这台机器读不到 GPU 频率";
-    public static volatile String LV_MEM_T = "可用内存";
-    public static volatile String LV_MEM_D = "MemAvailable，保留一位小数";
-    public static volatile String LV_TICK_T = "工具刷新间隔";
-    public static volatile String LV_TICK_D = "CPU／温度／GPU／内存共用；机器上最短 0.5 秒";
-    public static volatile String LV_CD_T = "倒计时 / 纪念日";
-    public static volatile String LV_CD_D = "多件事轮流显示";
-    public static volatile String LV_CD_BODY_T = "倒计时内容";
-    public static volatile String LV_CD_BODY_D = "一行一条：名称|日期。写 2027-02-06 是一次性，写 02-06 是每年重复";
-    public static volatile String LV_CD_BODY_ASK = "例：生日|02-06　见面|2027-02-06";
-    public static volatile String LV_CD_N_T = "倒计时条数";
-    public static volatile String LV_CD_N_D = "个";
-    public static volatile String LV_CD_SEC_T = "条数间轮播间隔";
-    public static volatile String LV_CD_SEC_D = "秒；一条换到下一条";
-
-    // ★139（2026-10-23）· 安卓实况通知（V2）：总开关＋分层选项＋多工具轮询
-    public static volatile String LV_SEC_TITLE = "安卓实况通知";
-    public static volatile String LV_SEC_SUB = "空闲与工具展示";
-    public static volatile String LV_LEAD = "总开关关掉＝收回当前通知，之后一切都不走实况";
-    public static volatile String LV_SET_ON = "已开启实况通知";
-    public static volatile String LV_SET_OFF = "已关闭实况通知，并收回当前岛";
-    public static volatile String LV_KEEP_T = "助手空闲后实况通知是否继续展示";
-    public static volatile String LV_KEEP_D = "关掉＝最后一条消息显示一会儿就收回";
-    public static volatile String LV_LAST_T = "助手空闲后最后一条消息的持续时间";
-    public static volatile String LV_LAST_D = "秒；只在上一项关闭时生效";
-    public static volatile String LV_BLACK_T = "是否以完全黑色胶囊形式继续展示";
-    public static volatile String LV_BLACK_D = "只留一块空胶囊，不显示工具内容";
-    public static volatile String LV_IDLE_T = "助手空闲后切换为工具显示时间";
-    public static volatile String LV_IDLE_D = "秒；最后一次动作后多久切到工具";
-    public static volatile String LV_ROT_T = "工具显示间轮询时间";
-    public static volatile String LV_ROT_D = "秒；一个工具显示多久后换下一个";
-    public static volatile String LV_RAND_T = "是否启用随机展示";
-    public static volatile String LV_RAND_D = "开＝随机换下一个；关＝按列表顺序";
-    public static volatile String LV_NEED2 = "至少增添两个工具显示";
-    public static volatile String LV_POWER_T = "功耗";
-    public static volatile String LV_POWER_D = "电压×电流；充电为正、放电为负";
-    public static volatile String LV_POWER_SEC_T = "更新间隔";
-    public static volatile String LV_POWER_SEC_D = "秒；最短 0.5";
-    public static volatile String LV_TEXT_T = "自定义文字轮播";
-    public static volatile String LV_TEXT_D = "自己写的几句话";
-    public static volatile String LV_TEXT_BODY_T = "自定义文字内容";
-    public static volatile String LV_TEXT_BODY_D = "一行一条；“条数”决定取前几条";
-    public static volatile String LV_TEXT_N_T = "自定义文字条数";
-    public static volatile String LV_TEXT_N_D = "个";
-    public static volatile String LV_TEXT_SEC_T = "条数间轮播间隔";
-    public static volatile String LV_TEXT_SEC_D = "秒；一条换到下一条";
-    public static volatile String LV_TEXT_RAND_T = "随机插入整体轮询";
-    public static volatile String LV_TEXT_RAND_D = "每条文字各占一个时隙；至少两个工具才可用";
-    public static volatile String LV_SEC_UNIT = " 秒";
-    public static volatile String LV_OFF = "已关";
-    public static volatile String LV_ON = "已开";
-    public static volatile String CF_WIDGET_TEXTS_T = "文字段";
-    public static volatile String CF_WIDGET_TEXTS_ASK = "每行一段，按行序轮流显示";
-    public static volatile String CF_WIDGET_SEC_T = "每段秒数";
-    public static volatile String CF_WIDGET_SEC_ASK = "给个正整数，单位秒";
 
     // ═════════ M1 表格数据面（2026-11-08）：sheet 工具文案 ═════════
     public static volatile String TL_SHEET = "读 xlsx 与 csv 表格，info 看画像，read 按区域取数，query 用 SQL 聚合与统计，export 把结果导成 xlsx 或 csv，preview 把结果画成 PDF，find 找文件，不用解压也不把全表搬进上下文；csv 只有一张表，sheet 参数别传；表内小标题行会被当成数据，聚合前自己过滤";
@@ -1817,7 +1684,7 @@ public class Words {
         + "例子：{\"action\":\"shot\"}｜{\"action\":\"ui\"}｜{\"action\":\"ocr\",\"region\":[0,0,0.5,0.5]}";
     public static volatile String TD_FILE = "文件三件事，各走各的\n· download：任意 url 下文件，只能落 dl 目录或 /sdcard/Download；只给 id 是查进度；什么都不给是列最近任务\n· 表格只认 xlsx、xlsm、csv：info 画像｜read 取区间｜query 跑 SQL｜export 转 xlsx 或 csv｜preview 把表排成 PDF｜find 按名找表\n· xls 与 et 读不了，先另存 xlsx；ods 同理\n· 别的文件不归这里：文本、代码、日志用 shell cat／head，图片用 see\n· csv 只有一张表，别传 sheet；表内小标题行会被当成数据，聚合前自己过滤\n· find 只扫 Download/WeiXin、Download、Documents 三层，只命中表格后缀\n· name 两用：download 时是文件名，find 时是名字片段，可用星号通配\n· save 是复制不是移动，源文件留着；视频进 Movies/Reticle、图片进 Pictures/Reticle；重名时系统自己加序号\n例子：{\"action\":\"info\",\"path\":\"数据.xlsx\"}｜{\"action\":\"query\",\"sql\":\"select count(*) from t1\"}";
     public static volatile String TD_ACT = "一个手势\n· tap 与 longpress 用 x y，swipe 用 x1 y1 x2 y2，key 只认 back／home／recents\n· 坐标一律 0~1 比例，正中是 0.5 0.5\n· ms 是按住或滑动毫秒：tap 默认 60，longpress 800，swipe 300\n例子：{\"action\":\"tap\",\"x\":0.5,\"y\":0.5}｜{\"action\":\"swipe\",\"x1\":0.5,\"y1\":0.8,\"x2\":0.5,\"y2\":0.2}";
-    public static volatile String TD_GRADLE = "构建机器：装好就能编任何 Gradle 工程\n· 不带参数：查。就位返回运行时位置、两档版本、AI 手册路径；缺件返回缺哪几件、共多少 MB\n· doc=1：返回完整手册全文，不需要环境就位；换版本、换 platform、踩坑全在里面\n· download=1：缺件就开始下，立刻返回源与计划；再调一次返回进度、速度、预计剩余\n· dir 换料仓位置（默认本包运行目录下的 chain）\n· 部署完铺四样：bin/run 起构建、bin/run.worker 真跑、bin/st 看状态、README.md 手册\n· 料仓里的件可整个替换，能跑就算数；自己下的料扔 .inbox，按字节数与 sha256 认领\n例子：{}｜{\"doc\":1}｜{\"download\":1}｜{\"dir\":\"/sdcard/我的仓\"}";
+    public static volatile String TD_GRADLE = "构建机器：装好就能编任何 Gradle 工程\n· 不带参数：查。就位返回运行时位置、两档版本、AI 手册路径；缺件返回缺哪几件、共多少 MB\n· doc=1：返回完整手册全文，不需要环境就位；换版本、换 platform、踩坑全在里面\n· download=1：缺件就开始下，立刻返回源与计划；再调一次返回进度、速度、预计剩余\n· dir 换料仓位置（默认 /sdcard/工作目录/构建/料仓）\n· 部署完铺四样：bin/run 起构建、bin/run.worker 真跑、bin/st 看状态、README.md 手册\n· 料仓里的件可整个替换，能跑就算数；自己下的料扔 .inbox，按字节数与 sha256 认领\n例子：{}｜{\"doc\":1}｜{\"download\":1}｜{\"dir\":\"/sdcard/我的仓\"}";
     public static volatile String TD_INSTALL = "装 APK\n· apk 给完整路径；dir 给工程目录，自动找最新产物\n· 大概率拉起系统安装页，需要用户点「授权本次安装」\n· 装没装上看 lastUpdateTime，不看截图；装机超时不等于失败\n例子：{\"apk\":\"/sdcard/Download/a.apk\"}｜{\"dir\":\"/sdcard/ReticleExp/工程\"}";
     public static volatile String TD_CHAIN = "装构建环境\n· install 装料（后台跑）｜status 看进度，默认这个\n· name 选件：jdk／syslib／gradle／plat／bt／ptools／basic\n· 只认登记过 sha256 的件，没登记的一律不装\n· 工程依赖的 jar 与 aar 不归它，走工程自己的仓\n例子：{\"action\":\"status\"}｜{\"action\":\"install\",\"name\":\"basic\"}";
     public static volatile String TD_FILM = "出片与预览的故障排查\n· 出片窗口被系统回收：把 Reticle 拉到前台，点功能页的「渲染窗口不在，点这里预热」胶囊；开着高级页「进入应用时自动预热」时，进一次 App 就会自己建\n· 第二帧起画面不动：页面用 canvas 2D 却没给 canvas=1\n· 抽帧是黑的或几张一模一样：工具会自己发现并提示；页面用 canvas 2D 就要给 canvas=1，或 renderAt(t) 里用了 rAF、Date.now()、未播种随机\n· 最后一帧是 (frames-1)/fps，不是 duration；按 t/duration 算进度，结尾会差一帧\n· 音轨比片长长会把成片拉长，PCM 按 duration 裁\n· 同名 out 会覆盖，返回里提一句「已覆盖」\n· 页面引不了本地图：file:// 子资源被 WebView 拦，只能 base64 或 https\n· 出片与预览期间 see、shot 截不到，虚拟屏不在物理屏上\n· 高度低于 121~128 编码器不认；估时超 90 秒立刻受理、在后台继续渲，不到 90 秒的最多同步等 50 秒，还没出完也回单号，用 id 查；这期间再投新单会被拒，先用 id 看或 stop=1 停；剩下的门是四小时估时\n· 熄屏能出片但慢约三倍\n· 失败现场在 <out>.log 与 <out>.diag；页面 console 报错与未捕获异常也落 <out>.log，行首 js:，最多 40 条\n· 停单不是瞬时：编码器还有缓冲，会多渲十几帧；停下来的片子只含已渲那一段\n· <out>.state 每 30 帧写一次，进程被杀留下的是裸 h264，播放器打不开，不能续渲\n· id 查单、recent 列最近单：状态一律读 <out>.state，不占写锁\n· 估时按像素与 fps 粗算，不是保证；门只挡四小时以上，4K 再叠 motion 能到小时级\n· 源码改一处就用 shell 改文件，别每次重发整页；src 只给文件名时读运行目录下的 src/";
@@ -2317,7 +2184,7 @@ public class Words {
     public static volatile String MA_ENV_BTN_REDEPLOY = "重新部署";
     public static volatile String MA_ENV_BTN_REDEPLOY_D = "环境已在，重铺脚本与软链，不动料仓。";
     public static volatile String MA_ENV_DLG_T = "下载慢的话";
-    public static volatile String MA_ENV_DLG_C = "如果下载速度较慢，建议找你自己的 AI，让他寻找其他源下载。\n他会知道该把文件放哪里的，应该吧。\n\n放这里：/sdcard/Reticle/chain/.inbox\n按 sha256 认，文件名随便。";
+    public static volatile String MA_ENV_DLG_C = "如果下载速度较慢，建议找你自己的 AI，让他寻找其他源下载。\n他会知道该把文件放哪里的，应该吧。\n\n放这里：/sdcard/工作目录/构建/料仓/.inbox\n按 sha256 认，文件名随便。";
     public static volatile String MA_ENV_DLG_OK = "知道了";
     public static volatile String MA_ENV_MSG_START = "开始下载，进度在这儿和通知栏";
     public static volatile String MA_ENV_MSG_STOPPING = "正在停…";
@@ -2519,11 +2386,9 @@ public class Words {
     public static volatile String TT_L_SEE = "看屏幕";
     public static volatile String TT_L_ACT = "动手";
     public static volatile String TT_L_INPUT = "输入文字";
-    public static volatile String TT_L_NOTIFY = "通知";
     public static volatile String TT_L_GRADLE = "编包";
     public static volatile String TT_L_INSTALL = "安装 APK";
     public static volatile String TT_L_FILE = "文件表格";
-    public static volatile String TT_L_BUZZ = "震动";
     public static volatile String TT_L_STATUS = "状态";
     public static volatile String TT_L_HELP = "工具目录";
     public static volatile String TT_L_TAPTEXT = "按文字点";
@@ -2623,7 +2488,6 @@ public class Words {
     public static volatile String BE_NONE = "未下载";
     public static volatile String BE_START = "开始下载";
     public static volatile String BE_DONE = "下载完成";
-    public static volatile String BE_TITLE = "构建环境";
     public static volatile String BE_OK_T = "构建环境 · 完成";
     public static volatile String BE_BAD_T = "构建环境 · 没成";
 

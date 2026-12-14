@@ -14,7 +14,7 @@ import java.util.Map;
  * chain 工具后端，2026-11-13 立，二期第 2 步「装得上」。
  *
  * 【是什么】把工具链的「料仓」与「运行时」做成产品里的一条命令。
- *   料仓  /sdcard/Reticle/chain    纯数据，大件都在这儿，可备份可迁移，616 MB 只存一份
+ *   料仓  /sdcard/工作目录/构建/料仓   纯数据，大件都在这儿，可备份可迁移，全机只存一份
  *   运行时 /data/local/tmp/reticle  能执行的二进制，/sdcard 连 dlopen 都拒，带机器码的必须落这儿
  *   软链  把运行时里的几个大件指回料仓，两边不合计
  *
@@ -159,8 +159,8 @@ public class Chain {
     }
 
     /**
-     * 料仓是全机一份的设备级资源（616 MB），不按包名分裂；运行期数据才各包各的。
-     * 主包自己的就是 /sdcard/Reticle/chain；副包与岛包没自己的料仓时认这一份。
+     * 料仓是全机一份的设备级资源，住工作区的共用目录 /sdcard/工作目录/构建/料仓，
+     * 不按包名分裂；各包运行目录下的旧 chain 只在共享仓缺件时才认，也不再往那儿新建。
      * 判存在一律走 shell：App 身份 stat 不到属主 u0_a0、770 的目录，会假阴性（见交接 §9.9）。
      */
     static File root(Context c, JSONObject a) {
@@ -171,13 +171,12 @@ public class Chain {
         if (cfg != null && cfg.trim().length() > 0) return new File(cfg.trim());
         File home = Home.get(c);
         File own = new File(home, "chain");
-        File parent = home.getParentFile();
-        File shared = new File(new File(parent == null ? new File("/sdcard") : parent, "Reticle"), "chain");
+        File shared = new File("/sdcard/工作目录/构建/料仓");
         if (own.getAbsolutePath().equals(shared.getAbsolutePath())) return own;
         Res r = sh("h(){ [ -d $1/jvm ] || [ -d $1/gradle ] || [ -d $1/sdk ]; }; "
-                 + "if h " + q(own.getAbsolutePath()) + "; then echo own; "
-                 + "elif h " + q(shared.getAbsolutePath()) + "; then echo shared; else echo own; fi", 8000L);
-        return r.out.indexOf("shared") >= 0 ? shared : own;
+                 + "if h " + q(shared.getAbsolutePath()) + "; then echo shared; "
+                 + "elif h " + q(own.getAbsolutePath()) + "; then echo own; else echo shared; fi", 8000L);
+        return r.out.indexOf("own") >= 0 ? own : shared;
     }
     // ═══════════════════════ 查 ═══════════════════════
 

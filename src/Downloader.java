@@ -1084,7 +1084,6 @@ public class Downloader {
     }
 
     private static void notifyEnd(Context ctx, Task t, boolean ok) {
-        try { Notifier.touchIdle(ctx); } catch (Throwable t2) { }
         DlNotif.end(ctx, t.nt, ok, ok ? "" : t.err);
     }
 
@@ -1210,6 +1209,18 @@ public class Downloader {
     private static int pct(Task t) {
         if (t.total <= 0) return 0;
         return (int) Math.min(100L, t.done * 100L / t.total);
+    }
+
+    /** 12-14：给实况胶囊的进度环用。{百分比, 已用秒, 预计剩余秒（-1 未知）}；没有运行中的任务就 null。 */
+    static int[] runningInfo() {
+        try {
+            for (Task t : TASKS.values()) {
+                if (!"running".equals(t.state)) continue;
+                long el = t.startMs > 0 ? (System.currentTimeMillis() - t.startMs) / 1000L : 0L;
+                return new int[]{ pct(t), (int) el, (int) t.etaSec };
+            }
+        } catch (Throwable t2) { }
+        return null;
     }
 
     private static void sleep(long ms) {

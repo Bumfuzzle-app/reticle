@@ -147,7 +147,6 @@ public class WatchdogService extends Service {
         try { A11yWatchdog.start(this); } catch (Throwable t) { }
         try { MemGuard.start(this); } catch (Throwable t) { }
         try { McpServer.start(this); } catch (Throwable t) { }
-        try { Notifier.resumeIsland(this); } catch (Throwable t) { }
     }
 
     /** 52 号单：内存档位变了 → 只刷那条通知（不新建第二条、不响不震）。 */
