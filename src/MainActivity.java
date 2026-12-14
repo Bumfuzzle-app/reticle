@@ -136,6 +136,7 @@ public class MainActivity extends AppCompatActivity {
     boolean preheatBusy;           // 手动预热进行中（弹窗＋后台线程）
     android.app.Dialog preheatDlg;
     static final String K_PREHEAT = "preheat_auto";   // 高级页开关：默认关
+    static final String SITE_URL = "https://bumfuzzle-app.github.io/reticle/";   // 官网：高级页「关于 Reticle」里复制
     static final long WARM_DELAY_MS = 1800L;   // 开屏收尾／回前台后再等这么久
     static final long WARM_GAP_MS = 2000L;     // render 排在 film 之后再等这么久
     static final long WARM_QUIET_MS = 1500L;   // 最近这么久没摸屏才真起
@@ -2910,6 +2911,7 @@ public class MainActivity extends AppCompatActivity {
         CItem a = cLine("abt_lic", Words.ABT_LIC_T, Words.ABT_LIC_D); a.adv = true; is.add(a);
         CItem b = cLine("abt_author", Words.ABT_AUTHOR_T, Words.ABT_AUTHOR_D); b.adv = true; is.add(b);
         CItem c = cLine("abt_manual", Words.ABT_MANUAL_T, Words.ABT_MANUAL_D); c.adv = true; is.add(c);
+        CItem d = cLine("abt_site", Words.ABT_SITE_T, Words.ABT_SITE_D); d.adv = true; is.add(d);
         CBlock k = cFold("about", Words.ABT_T, "", false, Words.ABT_SUB, is.toArray(new CItem[0]));
         k.adv = true;
         return k;
@@ -2955,6 +2957,8 @@ public class MainActivity extends AppCompatActivity {
             ManualActivity.openDoc(this, Docs.AUTHOR);
         } else if ("abt_manual".equals(id)) {
             ManualActivity.openDoc(this, Docs.MANUAL);
+        } else if ("abt_site".equals(id)) {
+            copySite();
         } else if ("note_need".equals(id) && what == ConfBridge.SW) {
             McpServer.setNoteOn(this, v != 0);
             syncAdv();
@@ -3805,6 +3809,30 @@ public class MainActivity extends AppCompatActivity {
             else { toast(Words.UPD_COPY_FAIL); UpdateCheck.log(this, "复制地址后读回不一致"); }
         } catch (Throwable t) {
             toast(Words.UPD_COPY_FAIL);
+        }
+    }
+
+    /** 12-15：复制官网地址——写完读回，一致才算成，与复制下载地址同一套判法。 */
+    void copySite() {
+        final String u = SITE_URL;
+        try {
+            ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            cm.setPrimaryClip(ClipData.newPlainText("reticle-site", u));
+            String back = "";
+            try {
+                ClipData cd = cm.getPrimaryClip();
+                if (cd != null && cd.getItemCount() > 0) back = String.valueOf(cd.getItemAt(0).coerceToText(this));
+            } catch (Throwable t) { }
+            if (back != null && back.equals(u)) {
+                toast(Words.ABT_SITE_OK);
+                try { android.widget.Toast.makeText(this, Words.ABT_SITE_OK, android.widget.Toast.LENGTH_SHORT).show(); } catch (Throwable t2) { }
+            } else {
+                toast(Words.ABT_SITE_ERR);
+                try { android.widget.Toast.makeText(this, Words.ABT_SITE_ERR, android.widget.Toast.LENGTH_SHORT).show(); } catch (Throwable t2) { }
+            }
+        } catch (Throwable t) {
+            toast(Words.ABT_SITE_ERR + t);
+            try { android.widget.Toast.makeText(this, Words.ABT_SITE_ERR + t, android.widget.Toast.LENGTH_SHORT).show(); } catch (Throwable t2) { }
         }
     }
 

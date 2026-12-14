@@ -2283,13 +2283,17 @@ public class Words {
     public static volatile String MA_PREHEAT_TOAST_OFF = "已关闭自动预热。";
     // ═════════ 12-04 高级页：关于 Reticle（许可／作者／手册，正文在 Docs.java） ═════════
     public static volatile String ABT_T = "关于 Reticle";
-    public static volatile String ABT_SUB = "许可 · 作者 · 手册";
+    public static volatile String ABT_SUB = "许可 · 作者 · 手册 · 官网";
     public static volatile String ABT_LIC_T = "开源许可";
     public static volatile String ABT_LIC_D = "随包分发的第三方组件与各自的许可";
     public static volatile String ABT_AUTHOR_T = "关于作者";
     public static volatile String ABT_AUTHOR_D = "谁做的，怎么联系";
     public static volatile String ABT_MANUAL_T = "使用手册";
     public static volatile String ABT_MANUAL_D = "权限、连接、全部工具与手势";
+    public static volatile String ABT_SITE_T = "官网";
+    public static volatile String ABT_SITE_D = "复制地址，可以直接发给别人";
+    public static volatile String ABT_SITE_OK = "已复制官网地址";
+    public static volatile String ABT_SITE_ERR = "复制失败：";
     public static volatile String MA_SEC_LOG = "日志";
     public static volatile String MA_LOG_BTN_ALL = "看全部（近 1000 条）";
     public static volatile String MA_LOG_DLG_T = "构建日志";

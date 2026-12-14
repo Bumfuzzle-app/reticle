@@ -285,7 +285,7 @@ public class ManualActivity extends AppCompatActivity {
             lp.bottomMargin = dp(16);
             h.setLayoutParams(lp);
             pin.addView(h);
-            h.post(new Runnable() { public void run() { try { h.play(); } catch (Throwable t) { } } });
+            h.post(new Runnable() { public void run() { try { h.still(); } catch (Throwable t) { } } });
 
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);

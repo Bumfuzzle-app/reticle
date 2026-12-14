@@ -376,7 +376,7 @@ public class UpdateCheck {
 
     /**
      * Release 的 body 是网络来的不可信文本：一律按纯文本显示。
-     * 去掉 markdown 符号（**、#、| 表格、链接只留文字、HTML 标签、裸网址），合并空行，超 2000 字截断。
+     * 去掉 markdown 符号（**、#、| 表格、链接只留文字、HTML 标签、裸网址），有序编号保留，合并空行，超 2000 字截断。
      */
     public static String plainBody(String md) {
         String r = "";
@@ -411,7 +411,8 @@ public class UpdateCheck {
             l = l.replaceAll("^#{1,6}\\s*", "");                            // 标题号
             l = l.replaceAll("^>+\\s*", "");                                // 引用
             l = l.replaceAll("^[-*+]\\s+", "");                             // 无序列表符
-            l = l.replaceAll("^\\d{1,3}[.)、]\\s*", "");                     // 有序列表号
+            // 12-15：有序编号不再剥（原先会吃掉「1.」「2.」，还会把「2.1.5-alpha …」开头误剥成「1.5-alpha …」）
+            if (l.matches("^\\d{1,3}[.)、]\\s.*")) l = l.replaceFirst("^(\\d{1,3}[.)、])\\s+", "$1 ");   // 有序行只把编号与正文之间的空隙收成一个空格
             l = l.trim();
             l = l.replaceAll("[，、,和与及\\s]+$", "");   // 删掉裸网址后留下的连接词
             if (l.length() == 0) continue;

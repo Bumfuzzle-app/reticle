@@ -70,6 +70,7 @@ public class AuthorHero extends View {
     static final long GLOW_CYCLE = 12000L;   // 两团光晕转一圈的时长（12-05 20s→12s，转得更快）
     float phase = 0f;
     boolean started = false;
+    boolean frozen = false;   // 12-15：作者页改静态，入场与光晕都不再跑
     ValueAnimator anim;
     final Paint negPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     static final long NEG_MS = 170;   // 负片窗口（12-05 130→170，闪得久一点）
@@ -77,6 +78,7 @@ public class AuthorHero extends View {
     /** 播完之后光晕继续转，20fps 就够，慢光看不出帧 */
     final Runnable tick = new Runnable() {
         public void run() {
+            if (frozen) return;
             phase = (SystemClock.uptimeMillis() % GLOW_CYCLE) / (float) GLOW_CYCLE;
             if (t >= TOTAL) invalidate();
             postDelayed(this, 50);
@@ -183,6 +185,16 @@ public class AuthorHero extends View {
             }
         });
         anim.start();
+    }
+
+    /** 12-15：进去就是成图——不播入场，光晕停在固定相位，之后不再重绘 */
+    public void still() {
+        started = true;
+        frozen = true;
+        removeCallbacks(tick);
+        t = TOTAL;
+        phase = 0.35f;
+        invalidate();
     }
 
     @Override public boolean performClick() {
