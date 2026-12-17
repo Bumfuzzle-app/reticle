@@ -423,6 +423,7 @@ public class MainActivity extends AppCompatActivity {
                 try { app.kt.GuideActivity.open(this, guidePage); } catch (Throwable t) { }
             }
         revealing = false;                                  // 12-04：交叉收尾，服务门二的判据
+        try { applyCut(cutLinePx()); } catch (Throwable t) { }   // 12-17：交叉收尾后再上滚动渐进模糊
         try { armWarmups(WARM_DELAY_MS); } catch (Throwable t) { }   // 12-09：开屏收尾后再排预热
         Runnable inAnim = pendingInAnim; pendingInAnim = null;
         if (inAnim != null) ui.postDelayed(inAnim, 40L);     // 12-04：入场动画挪到交叉之后
@@ -872,18 +873,67 @@ public class MainActivity extends AppCompatActivity {
 
     CutFade cutFade;
 
-    /** 页面内容顶到哪：判定线 ＋ 渐隐带 */
-    int contentPadTop() { return sbTop + dp(8) + dp(BAND_DP); }
+    /** 页面内容顶到哪：判定线 ＋ 渐隐带（API33+ 走原地渐进模糊时只留 12dp，见 TopBlur） */
+    int contentPadTop() { return sbTop + dp(8) + dp(topBlurUsable() ? 12 : BAND_DP); }
+
+    /** 12-17：判定线＝状态栏下沿再留 8dp */
+    int cutLinePx() { return sbTop + dp(8); }
+
+    /** 12-17：API33+ 且 shader 没失败 ⇒ 原地渐进模糊顶栏；否则退回裁切＋渐隐带 */
+    boolean topBlurUsable() { return android.os.Build.VERSION.SDK_INT >= 33 && !topBlurFailed; }
+
+    /** 开屏交叉期间先不叠顶栏模糊（rootWrap 自己有一层整屏模糊） */
+    boolean splashBusy() { return coldSplash && (veil != null || revealing); }
 
     void applyCut(int line) {
         if (line <= 0 || host == null || cutFade == null) return;
         int w = host.getWidth();
         if (w <= 0) return;
+        // 12-17：API33+ 走原地渐进模糊 —— 不裁、不盖，糊的是 root 自己那一层；
+        // 低版本或 shader 建不出来才退回旧的判定线裁切＋背景副本渐隐带。
+        if (topBlurUsable() && !splashBusy() && installTopBlur(line)) {
+            try { host.setClipBounds(null); } catch (Throwable t) { }
+            if (cutFade.getVisibility() != View.GONE) cutFade.setVisibility(View.GONE);
+            return;
+        }
+        if (cutFade.getVisibility() != View.VISIBLE) cutFade.setVisibility(View.VISIBLE);
         try { host.setClipBounds(new android.graphics.Rect(0, line, w, host.getHeight())); } catch (Throwable t) { }
         android.view.ViewGroup.LayoutParams lp = cutFade.getLayoutParams();
         int want = line + dp(BAND_DP);
         if (lp != null && lp.height != want) { lp.height = want; cutFade.setLayoutParams(lp); }
         cutFade.invalidate();
+    }
+
+    // ───── 12-17：滚动渐进模糊（顶部模糊带）─────
+    RenderEffect topBlurFx;
+    int topBlurW = 0, topBlurH = 0, topBlurLine = -1;
+    boolean topBlurFailed = false;
+
+    /** 把渐进模糊挂到 root 的 RenderEffect 上；几何没变就复用同一个 effect。 */
+    boolean installTopBlur(int line) {
+        if (root == null) return false;
+        int w = root.getWidth(), h = root.getHeight();
+        if (w <= 0 || h <= 0) return false;
+        try {
+            if (topBlurFx != null && topBlurW == w && topBlurH == h && topBlurLine == line) {
+                root.setRenderEffect(topBlurFx);
+                return true;
+            }
+            // 档位照文档：最大半径 22dp；栏底往上 60dp 起坡、往下 12dp 收干净（栏底＝判定线）
+            float radius = dp(22);
+            float fadeEnd = line + dp(12);
+            float fadeStart = Math.max(0f, line - dp(60));
+            RenderEffect fx = TopBlur.create(radius, fadeStart, fadeEnd, w, h);
+            if (fx == null) { topBlurFailed = true; ui.post(new Runnable() { public void run() { applyInsetsPad(); } }); return false; }
+            root.setRenderEffect(fx);
+            topBlurFx = fx; topBlurW = w; topBlurH = h; topBlurLine = line;
+            return true;
+        } catch (Throwable t) {
+            topBlurFailed = true;
+            topBlurFx = null;
+            ui.post(new Runnable() { public void run() { applyInsetsPad(); } });
+            return false;
+        }
     }
 
     int cutLine = 0, cutW = 0, cutH = 0;   // 上一次量到的几何
